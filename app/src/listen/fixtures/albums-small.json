@@ -1,0 +1,104 @@
+{
+ "format": "music-visual-albums",
+ "formatVersion": 1,
+ "bundleKey": "6927d7e6e65d7d41",
+ "albums": {
+  "mbid": [
+   "9f2a1c5e-1b6a-4d0f-8a55-3d0f7c2f1a01",
+   "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c02",
+   "5c3f424a-f1be-4f97-9aee-ce31e83856b7",
+   "cf4d5640-b9f7-4380-b9dc-76ded81a9552",
+   "3d2342c6-ed72-425f-8cf5-c1a102a08c97",
+   "11111111-2222-4333-8444-555555555555"
+  ],
+  "title": [
+   "Rubber Soul",
+   "Please Please Me",
+   "Björk: Débüt & Co. / \"Live\" #1?",
+   "Concerti",
+   "Messe in h‐moll",
+   "Untitled"
+  ],
+  "year": [
+   1965,
+   1963,
+   1993,
+   1957,
+   1961,
+   null
+  ],
+  "upc": [
+   "077774644020",
+   "077774643528",
+   null,
+   null,
+   "028942715523",
+   null
+  ],
+  "spotify": [
+   "1tz56fpDq8Smnksv0ABmCP",
+   "3KzAvEXcqJKBF97HrXwlgf",
+   null,
+   null,
+   "23G4ps8YXlfEaAN843jYBo",
+   null
+  ],
+  "apple": [
+   6792047716,
+   null,
+   1498084856,
+   null,
+   null,
+   null
+  ],
+  "tidal": [
+   564182517,
+   null,
+   null,
+   null,
+   4723830,
+   null
+  ],
+  "youtube": [
+   "OLAK5uy_k6zC-fbBst0G1wuzPuhALRGNOsNK1zX70",
+   null,
+   null,
+   null,
+   null,
+   null
+  ]
+ },
+ "artists": {
+  "firstNode": 10,
+  "start": [
+   0,
+   3,
+   5,
+   5
+  ],
+  "albums": [
+   0,
+   1,
+   3,
+   3,
+   4
+  ]
+ },
+ "genres": {
+  "nodes": [
+   2,
+   5
+  ],
+  "start": [
+   0,
+   2,
+   4
+  ],
+  "albums": [
+   1,
+   4,
+   0,
+   3
+  ]
+ }
+}

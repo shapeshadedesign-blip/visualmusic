@@ -1,0 +1,94 @@
+{
+ "format": "music-visual-albums",
+ "formatVersion": 1,
+ "attribution": "Album data from MusicBrainz core data (CC0). Platform ids are used only to link out. Covers come from the Cover Art Archive by release group id at runtime.",
+ "bundle": {
+  "manifest": "manifest.json",
+  "format": "music-visual-bundle",
+  "formatVersion": 1,
+  "generatedAt": "2026-12-11T12:21:04+00:00",
+  "seed": 20261211,
+  "counts": {
+   "nodes": 33358,
+   "genres": 6649,
+   "artists": 26709
+  },
+  "sha256": {
+   "nodes.bin": "375989262d2909aae8ebe9a70a18fd92182a9dd83693a13d751564af44a6ce94",
+   "edges.bin": "3e7b15a5363ecf2a925959fe8dbf40f9e6efc0f257f741143a4895e636277804",
+   "labels.json": "b4d0749d3659f80efaf3e1ab2c8a27f47faa52f63962cd0a4255cd98d4a9810c"
+  },
+  "key": "6927d7e6e65d7d41"
+ },
+ "nodeOrder": {
+  "artistFirstNode": 6649,
+  "artistSlots": 5000,
+  "note": "Artist slot i is bundle node artistFirstNode + i (the artists the bundle ranks most notable). Genre nodes are bundle node indices. Rebuild when bundle.sha256 or bundle.key no longer matches manifest.json."
+ },
+ "source": {
+  "musicbrainzDump": "20261210-162346",
+  "schemaSequence": "31"
+ },
+ "limits": {
+  "albumsPerArtist": 6,
+  "startHerePerGenre": 6,
+  "startHerePerArtist": 2
+ },
+ "columns": [
+  "mbid",
+  "title",
+  "year",
+  "upc",
+  "spotify",
+  "apple",
+  "tidal",
+  "youtube"
+ ],
+ "counts": {
+  "albums": 27311,
+  "artistsWithAlbums": 4982,
+  "genresWithStartHere": 873
+ },
+ "coverage": {
+  "artists": 5000,
+  "artistsWithAlbums": 4982,
+  "artistsWithEpsOnly": 31,
+  "albums": 27311,
+  "albumLinks": 28430,
+  "genresWithExampleArtists": 874,
+  "genresWithStartHere": 873,
+  "withBarcode": 23744,
+  "withBarcodeShare": 0.8694,
+  "withYear": 27220,
+  "withPlatformId": {
+   "spotify": 18688,
+   "apple": 19239,
+   "tidal": 9988,
+   "youtube": 1291
+  },
+  "withPlatformIdShare": {
+   "spotify": 0.6843,
+   "apple": 0.7044,
+   "tidal": 0.3657,
+   "youtube": 0.0473
+  },
+  "withNoPlatformId": 4710,
+  "withNoPlatformIdShare": 0.1725,
+  "needAppleLookupByBarcode": 5426,
+  "noAppleIdAndNoBarcode": 2646,
+  "titleGuessedSecondaryType": {
+   "compilation": 57,
+   "soundtrack": 29,
+   "remix": 38,
+   "live": 76
+  }
+ },
+ "files": [
+  {
+   "name": "albums.json",
+   "bytes": 3556559,
+   "gzipBytes": 1672305,
+   "sha256": "a5399b8e6f9e5155027887a4a6d3f7293665f3406f7ac5f934d8513e1785b66d"
+  }
+ ]
+}

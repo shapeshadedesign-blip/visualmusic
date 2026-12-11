@@ -1,0 +1,614 @@
+{
+ "format": "music-visual-bundle",
+ "formatVersion": 1,
+ "byteOrder": "little",
+ "generatedAt": "2026-12-11T12:21:04+00:00",
+ "attribution": "Contains data from MusicBrainz (CC0), Wikidata (CC0) and DBpedia and Wikipedia (CC BY-SA); the merged graph is shared under CC BY-SA.",
+ "source": {
+  "generated_at": "2026-12-11T11:58:22+00:00",
+  "edge_direction": "from = older/parent/influencer, to = newer/child/influenced",
+  "licence_note": "Wikidata CC0; DBpedia and Wikipedia-derived data CC BY-SA; MusicBrainz core data CC0. No MusicBrainz tags or ratings included."
+ },
+ "seed": 20261211,
+ "counts": {
+  "nodes": 33358,
+  "genres": 6649,
+  "artists": 26709,
+  "edges": 74522,
+  "genreNodesWithNoGenreEdge": 789
+ },
+ "nodeKinds": [
+  "genre",
+  "artist"
+ ],
+ "edgeTypes": [
+  {
+   "index": 0,
+   "name": "subclass",
+   "count": 8072,
+   "description": "Wikidata subclass of. Parent genre to child genre (hierarchy)."
+  },
+  {
+   "index": 1,
+   "name": "subgenre",
+   "count": 2149,
+   "description": "DBpedia musicSubgenre and MusicBrainz has subgenre. Parent to child (hierarchy)."
+  },
+  {
+   "index": 2,
+   "name": "stylistic_origin",
+   "count": 5033,
+   "description": "DBpedia stylisticOrigin. The genre it grew out of, to the new genre."
+  },
+  {
+   "index": 3,
+   "name": "derivative",
+   "count": 1178,
+   "description": "DBpedia derivative. A genre to a form derived from it."
+  },
+  {
+   "index": 4,
+   "name": "fusion",
+   "count": 766,
+   "description": "DBpedia musicFusionGenre and MusicBrainz fusion of. A parent genre to the fusion genre."
+  },
+  {
+   "index": 5,
+   "name": "genre_influence",
+   "count": 2031,
+   "description": "MusicBrainz has influences of and Wikidata influenced by, between genres. Influencer to influenced."
+  },
+  {
+   "index": 6,
+   "name": "artist_influence",
+   "count": 5862,
+   "description": "Wikidata influenced by (P737), between two musicians. Influencer to influenced."
+  },
+  {
+   "index": 7,
+   "name": "artist_genre",
+   "count": 49431,
+   "description": "Wikidata genre (P136). Genre to artist (the genre is the older end)."
+  }
+ ],
+ "edgeDirection": "from = older / parent / influencer, to = newer / child / influenced (artist_genre: from is the genre, to the artist)",
+ "yearKinds": [
+  {
+   "index": 0,
+   "name": "none"
+  },
+  {
+   "index": 1,
+   "name": "source"
+  },
+  {
+   "index": 2,
+   "name": "artist_derived"
+  },
+  {
+   "index": 3,
+   "name": "inferred"
+  }
+ ],
+ "yearCoverage": {
+  "genre": {
+   "none": 1247,
+   "source": 1753,
+   "artist_derived": 179,
+   "inferred": 3470
+  },
+  "artist": {
+   "none": 3505,
+   "source": 0,
+   "artist_derived": 23204,
+   "inferred": 0
+  }
+ },
+ "noYear": -32768,
+ "families": [
+  {
+   "index": 0,
+   "name": "Latin",
+   "hue": 65,
+   "rootGenres": [
+    "Latin music"
+   ],
+   "genres": 541,
+   "artists": 740,
+   "centroid": [
+    553.3,
+    -2.6
+   ]
+  },
+  {
+   "index": 1,
+   "name": "Metal",
+   "hue": 130,
+   "rootGenres": [
+    "metal music",
+    "heavy metal music"
+   ],
+   "genres": 186,
+   "artists": 2089,
+   "centroid": [
+    382.2,
+    489.6
+   ]
+  },
+  {
+   "index": 2,
+   "name": "Hip-hop and urban",
+   "hue": 180,
+   "rootGenres": [
+    "hip-hop",
+    "urban contemporary"
+   ],
+   "genres": 367,
+   "artists": 1239,
+   "centroid": [
+    -196.6,
+    335.9
+   ]
+  },
+  {
+   "index": 3,
+   "name": "Soul, funk and R&B",
+   "hue": 95,
+   "rootGenres": [
+    "rhythm and blues",
+    "soul music",
+    "funk",
+    "Motown",
+    "gospel music"
+   ],
+   "genres": 103,
+   "artists": 1255,
+   "centroid": [
+    -17.4,
+    260.2
+   ]
+  },
+  {
+   "index": 4,
+   "name": "Jazz and blues",
+   "hue": 235,
+   "rootGenres": [
+    "jazz",
+    "Outline of jazz",
+    "blues"
+   ],
+   "genres": 218,
+   "artists": 2080,
+   "centroid": [
+    -88.6,
+    102.8
+   ]
+  },
+  {
+   "index": 5,
+   "name": "Dance and club",
+   "hue": 45,
+   "rootGenres": [
+    "dance music",
+    "electronic dance music",
+    "club/dance music",
+    "bass music",
+    "disco"
+   ],
+   "genres": 599,
+   "artists": 1330,
+   "centroid": [
+    -40.6,
+    617.6
+   ]
+  },
+  {
+   "index": 6,
+   "name": "Electronic and experimental",
+   "hue": 265,
+   "rootGenres": [
+    "electronic music",
+    "ambient music",
+    "new age music",
+    "experimental music",
+    "Post-Industrial",
+    "noise music",
+    "industrial music"
+   ],
+   "genres": 223,
+   "artists": 528,
+   "centroid": [
+    6.8,
+    506.3
+   ]
+  },
+  {
+   "index": 7,
+   "name": "Classical and art",
+   "hue": 10,
+   "rootGenres": [
+    "art music",
+    "classical music",
+    "ancient music",
+    "polyphony",
+    "minimal music"
+   ],
+   "genres": 500,
+   "artists": 3809,
+   "centroid": [
+    -524.9,
+    -184.5
+   ]
+  },
+  {
+   "index": 8,
+   "name": "Sacred and functional",
+   "hue": 150,
+   "rootGenres": [
+    "religious music",
+    "functional music",
+    "chant",
+    "hymn",
+    "stage and screen",
+    "film soundtrack",
+    "event music"
+   ],
+   "genres": 411,
+   "artists": 474,
+   "centroid": [
+    -466.3,
+    -430.0
+   ]
+  },
+  {
+   "index": 9,
+   "name": "Rock and punk",
+   "hue": 350,
+   "rootGenres": [
+    "rock music",
+    "alternative music",
+    "psychedelic music",
+    "punk rock",
+    "hardcore punk",
+    "independent music"
+   ],
+   "genres": 624,
+   "artists": 5710,
+   "centroid": [
+    278.0,
+    230.8
+   ]
+  },
+  {
+   "index": 10,
+   "name": "Pop",
+   "hue": 320,
+   "rootGenres": [
+    "pop music"
+   ],
+   "genres": 270,
+   "artists": 5162,
+   "centroid": [
+    -41.4,
+    84.7
+   ]
+  },
+  {
+   "index": 11,
+   "name": "Folk and country",
+   "hue": 200,
+   "rootGenres": [
+    "folk music",
+    "country music",
+    "contemporary folk music",
+    "singer-songwriter music",
+    "acoustic music"
+   ],
+   "genres": 735,
+   "artists": 1121,
+   "centroid": [
+    174.7,
+    -529.7
+   ]
+  },
+  {
+   "index": 12,
+   "name": "Regional and world",
+   "hue": 285,
+   "rootGenres": [
+    "ethnic music",
+    "world music",
+    "indigenous music"
+   ],
+   "genres": 1077,
+   "artists": 1085,
+   "centroid": [
+    -62.3,
+    -288.5
+   ]
+  },
+  {
+   "index": 13,
+   "name": "Other",
+   "hue": null,
+   "rootGenres": [],
+   "genres": 795,
+   "artists": 87,
+   "centroid": [
+    1168.9,
+    7.7
+   ]
+  }
+ ],
+ "bbox": {
+  "min": [
+   -1080.0247802734375,
+   -1196.7904052734375,
+   -250.0
+  ],
+  "max": [
+   2157.760498046875,
+   994.3411865234375,
+   250.0
+  ],
+  "genreCloudRadius": 1000.0,
+  "note": "x and y span the genre cloud (radius about 1000) and the island of genres with no genre edge to its right; z is the era axis."
+ },
+ "zMap": {
+  "floorYear": 500,
+  "preYear": 1900,
+  "postYear": 2025,
+  "preShare": 0.18,
+  "span": 500.0,
+  "formula": "t = preShare * ((y - floor) / (pre - floor))^2 for y < pre, else preShare + (1 - preShare) * (y - pre) / (post - pre); y is clamped to [floor, post]; z = (t - 0.5) * span. Undated genres use the year of 1960; an undated artist takes the z of its anchor genre."
+ },
+ "files": [
+  {
+   "name": "nodes.bin",
+   "bytes": 1100824,
+   "gzipBytes": 429467,
+   "sha256": "375989262d2909aae8ebe9a70a18fd92182a9dd83693a13d751564af44a6ce94",
+   "rows": 33358,
+   "columns": [
+    {
+     "name": "x",
+     "dtype": "float32",
+     "byteOffset": 0,
+     "length": 33358,
+     "shape": [
+      33358
+     ],
+     "description": "Map x, in map units; the 99th percentile genre distance from the centre is 1000."
+    },
+    {
+     "name": "y",
+     "dtype": "float32",
+     "byteOffset": 133432,
+     "length": 33358,
+     "shape": [
+      33358
+     ],
+     "description": "Map y, same units."
+    },
+    {
+     "name": "z",
+     "dtype": "float32",
+     "byteOffset": 266864,
+     "length": 33358,
+     "shape": [
+      33358
+     ],
+     "description": "Era axis, from year by a nonlinear map (see zMap); bounded by bbox."
+    },
+    {
+     "name": "size",
+     "dtype": "float32",
+     "byteOffset": 400296,
+     "length": 33358,
+     "shape": [
+      33358
+     ],
+     "description": "Notability 0..1, log scaled; comparable within a kind only."
+    },
+    {
+     "name": "year",
+     "dtype": "int16",
+     "byteOffset": 533728,
+     "length": 33358,
+     "shape": [
+      33358
+     ],
+     "description": "Display year, or -32768 for none; see yearKind for how reliable it is."
+    },
+    {
+     "name": "degree",
+     "dtype": "uint16",
+     "byteOffset": 600444,
+     "length": 33358,
+     "shape": [
+      33358
+     ],
+     "description": "Number of edges in this bundle that touch the node (clipped at 65535)."
+    },
+    {
+     "name": "family",
+     "dtype": "uint8",
+     "byteOffset": 667160,
+     "length": 33358,
+     "shape": [
+      33358
+     ],
+     "description": "Index into families. Artists inherit the family of their primary genre."
+    },
+    {
+     "name": "kind",
+     "dtype": "uint8",
+     "byteOffset": 700520,
+     "length": 33358,
+     "shape": [
+      33358
+     ],
+     "description": "0 genre, 1 artist. Genres come first, then artists."
+    },
+    {
+     "name": "yearKind",
+     "dtype": "uint8",
+     "byteOffset": 733880,
+     "length": 33358,
+     "shape": [
+      33358
+     ],
+     "description": "0 none, 1 source (Wikidata or DBpedia date), 2 artist-derived, 3 inferred."
+    },
+    {
+     "name": "flags",
+     "dtype": "uint8",
+     "byteOffset": 767240,
+     "length": 33358,
+     "shape": [
+      33358
+     ],
+     "description": "Bit 0: genre with no genre-to-genre edge (placed on the island)."
+    },
+    {
+     "name": "depth",
+     "dtype": "uint8",
+     "byteOffset": 800600,
+     "length": 33358,
+     "shape": [
+      33358
+     ],
+     "description": "Spanning-tree depth of a genre in the hierarchy (root 0), 255 for none."
+    },
+    {
+     "name": "parent",
+     "dtype": "int32",
+     "byteOffset": 833960,
+     "length": 33358,
+     "shape": [
+      33358
+     ],
+     "description": "Spanning-tree parent (node index) of a genre, -1 for none."
+    },
+    {
+     "name": "anchor",
+     "dtype": "int32",
+     "byteOffset": 967392,
+     "length": 33358,
+     "shape": [
+      33358
+     ],
+     "description": "Primary genre (node index) of an artist, -1 for none (and for every genre)."
+    }
+   ]
+  },
+  {
+   "name": "edges.bin",
+   "bytes": 819748,
+   "gzipBytes": 183079,
+   "sha256": "3e7b15a5363ecf2a925959fe8dbf40f9e6efc0f257f741143a4895e636277804",
+   "rows": 74522,
+   "columns": [
+    {
+     "name": "pairs",
+     "dtype": "uint32",
+     "byteOffset": 0,
+     "length": 149044,
+     "shape": [
+      74522,
+      2
+     ],
+     "description": "Node index pairs (from, to), older to newer, flattened row-major."
+    },
+    {
+     "name": "type",
+     "dtype": "uint8",
+     "byteOffset": 596176,
+     "length": 74522,
+     "shape": [
+      74522
+     ],
+     "description": "Index into edgeTypes."
+    },
+    {
+     "name": "sources",
+     "dtype": "uint8",
+     "byteOffset": 670700,
+     "length": 74522,
+     "shape": [
+      74522
+     ],
+     "description": "How many source datasets state the edge (1 to 3)."
+    },
+    {
+     "name": "flags",
+     "dtype": "uint8",
+     "byteOffset": 745224,
+     "length": 74522,
+     "shape": [
+      74522
+     ],
+     "description": "Bit 0: edge belongs to the genre spanning tree."
+    }
+   ]
+  },
+  {
+   "name": "labels.json",
+   "bytes": 3129918,
+   "gzipBytes": 1501895,
+   "sha256": "b4d0749d3659f80efaf3e1ab2c8a27f47faa52f63962cd0a4255cd98d4a9810c",
+   "rows": 33358
+  }
+ ],
+ "labels": {
+  "file": "labels.json",
+  "columns": [
+   "ids",
+   "mbids",
+   "labels"
+  ],
+  "note": "JSON object of three arrays in node order; mbids hold null for none."
+ },
+ "report": {
+  "seed": 20261211,
+  "layout_iterations": 250,
+  "artists": {
+   "artists_total": 53330,
+   "kept": 26709,
+   "kept_by_genre_edge": 26319,
+   "kept_by_influence_only": 390,
+   "dropped": 26621,
+   "dropped_flagged_musician_without_edge": 8167,
+   "dropped_on_influence_edge": 1729,
+   "placed_by_influence_neighbours": 390
+  },
+  "genres": {
+   "total": 6649,
+   "with_genre_edge": 5860,
+   "isolated": 789
+  },
+  "families": {
+   "root_seeds": 52,
+   "max_hops": 7,
+   "regional_by_geography": 888,
+   "neighbour_rounds": 3,
+   "by_neighbours": 226
+  },
+  "artist_year_reasons": {
+   "group_both": 6072,
+   "person_release": 16804,
+   "none": 3440,
+   "group_release_only": 220,
+   "group_release_before_formation": 43,
+   "group_begin_only": 65,
+   "person_release_before_age_10": 65
+  },
+  "genre_cloud": {
+   "giant_component": 5826,
+   "satellite_components": 11,
+   "satellite_genres": 34,
+   "isolated_island": 789
+  },
+  "release_group_counts_available": true
+ }
+}

@@ -1,0 +1,10 @@
+{
+ "format": "music-visual-albums",
+ "formatVersion": 1,
+ "bundle": {
+  "counts": { "nodes": 13, "genres": 10, "artists": 3 },
+  "sha256": { "nodes.bin": "aaa", "edges.bin": "bbb", "labels.json": "ccc" },
+  "key": "6927d7e6e65d7d41"
+ },
+ "nodeOrder": { "artistFirstNode": 10, "artistSlots": 3 }
+}

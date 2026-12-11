@@ -1,0 +1,120 @@
+import { Vector2 } from 'three';
+import type { CameraRig } from './cameraRig';
+
+export interface PointerHandlers {
+  /** Pointer moved over the canvas without dragging (css pixels). */
+  onHover(x: number, y: number): void;
+  onLeave(): void;
+  /** A click that did not drag. */
+  onClick(x: number, y: number): void;
+}
+
+const DRAG_THRESHOLD = 4;
+
+/** Drag to pan, wheel or pinch to zoom at the cursor, right-drag or shift-drag to tilt. */
+export function attachPointerControls(el: HTMLElement, rig: CameraRig, handlers: PointerHandlers): () => void {
+  const pointers = new Map<number, { x: number; y: number }>();
+  let mode: 'none' | 'pan' | 'tilt' | 'pinch' = 'none';
+  let downX = 0;
+  let downY = 0;
+  let moved = false;
+  let pinchDist = 0;
+  let pinchMid = { x: 0, y: 0 };
+  // The canvas fills the window; measuring it on every pointer move would force a layout after each label update.
+  let box = el.getBoundingClientRect();
+  const measure = new ResizeObserver(() => (box = el.getBoundingClientRect()));
+  measure.observe(el);
+  const rect = (): DOMRect => box;
+  // Two scratch vectors: pointer moves arrive at display rate, so they must not allocate.
+  const scratch = [new Vector2(), new Vector2()];
+  const ndc = (x: number, y: number, slot = 0): Vector2 => {
+    const r = rect();
+    return (scratch[slot] as Vector2).set(((x - r.left) / r.width) * 2 - 1, -(((y - r.top) / r.height) * 2 - 1));
+  };
+
+  const down = (e: PointerEvent): void => {
+    el.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) {
+      downX = e.clientX;
+      downY = e.clientY;
+      moved = false;
+      mode = e.button === 2 || e.shiftKey || e.altKey || e.ctrlKey ? 'tilt' : 'pan';
+    } else if (pointers.size === 2) {
+      mode = 'pinch';
+      const [a, b] = [...pointers.values()] as [{ x: number; y: number }, { x: number; y: number }];
+      pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+      pinchMid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      moved = true;
+    }
+  };
+
+  const move = (e: PointerEvent): void => {
+    const prev = pointers.get(e.pointerId);
+    if (!prev) {
+      handlers.onHover(e.clientX - rect().left, e.clientY - rect().top);
+      return;
+    }
+    if (mode === 'pinch' && pointers.size === 2) {
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const [a, b] = [...pointers.values()] as [{ x: number; y: number }, { x: number; y: number }];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      rig.pan(ndc(pinchMid.x, pinchMid.y, 0), ndc(mid.x, mid.y, 1));
+      if (pinchDist > 0) rig.zoomAt(dist / pinchDist, (scratch[1] as Vector2).x, (scratch[1] as Vector2).y);
+      pinchDist = dist;
+      pinchMid = mid;
+      return;
+    }
+    const dx = e.clientX - prev.x;
+    const dy = e.clientY - prev.y;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!moved && Math.hypot(e.clientX - downX, e.clientY - downY) > DRAG_THRESHOLD) moved = true;
+    if (!moved) return;
+    if (mode === 'pan') rig.pan(ndc(e.clientX - dx, e.clientY - dy, 0), ndc(e.clientX, e.clientY, 1));
+    else if (mode === 'tilt') rig.rotate(-dy * 0.006, dx * 0.006);
+  };
+
+  const up = (e: PointerEvent): void => {
+    const had = pointers.delete(e.pointerId);
+    if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+    if (had && pointers.size === 0) {
+      if (!moved && mode === 'pan' && e.button === 0) handlers.onClick(e.clientX - rect().left, e.clientY - rect().top);
+      mode = 'none';
+    } else if (pointers.size === 1) {
+      mode = 'pan';
+      const p = [...pointers.values()][0] as { x: number; y: number };
+      downX = p.x;
+      downY = p.y;
+    }
+  };
+
+  const wheel = (e: WheelEvent): void => {
+    e.preventDefault();
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+    const speed = e.ctrlKey ? 0.012 : 0.0016;
+    const p = ndc(e.clientX, e.clientY);
+    rig.zoomAt(Math.exp(-e.deltaY * unit * speed), p.x, p.y);
+  };
+
+  const leave = (): void => handlers.onLeave();
+  const menu = (e: Event): void => e.preventDefault();
+
+  el.addEventListener('pointerdown', down);
+  el.addEventListener('pointermove', move);
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('pointerleave', leave);
+  el.addEventListener('wheel', wheel, { passive: false });
+  el.addEventListener('contextmenu', menu);
+  return () => {
+    measure.disconnect();
+    el.removeEventListener('pointerdown', down);
+    el.removeEventListener('pointermove', move);
+    el.removeEventListener('pointerup', up);
+    el.removeEventListener('pointercancel', up);
+    el.removeEventListener('pointerleave', leave);
+    el.removeEventListener('wheel', wheel);
+    el.removeEventListener('contextmenu', menu);
+  };
+}

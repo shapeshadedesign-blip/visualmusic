@@ -1,0 +1,119 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Genre graph viewer (spike)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07080c; color: #cfd3e0; font: 12px/1.4 ui-monospace, Menlo, monospace; }
+  canvas { display: block; width: 100vw; height: 100vh; cursor: grab; }
+  #panel { position: fixed; top: 10px; left: 10px; background: rgba(12,14,20,.85); border: 1px solid #262a38; padding: 10px 12px; max-width: 280px; }
+  #panel label { display: block; }
+  #tip { position: fixed; pointer-events: none; background: #11141d; border: 1px solid #333a50; padding: 4px 8px; display: none; }
+  #msg { position: fixed; inset: 0; display: grid; place-items: center; color: #8a90a6; text-align: center; padding: 2em; }
+</style>
+<canvas id="c"></canvas>
+<div id="panel">
+  <b>Genre graph</b> <span id="count"></span>
+  <div id="toggles"></div>
+  <div style="margin-top:6px;color:#8a90a6">Colour = date of origin (blue old, red new, grey undated). Drag to pan, wheel to zoom, hover for details.</div>
+</div>
+<div id="tip"></div>
+<div id="msg">Loading out/graph_genres.json ...<br>Serve this folder first: <code>python3 -m http.server</code> in the spike folder, then open /viewer.html</div>
+<script>
+const TYPES = ["subclass", "stylistic_origin", "derivative", "subgenre", "fusion", "influence"];
+const canvas = document.getElementById("c"), ctx = canvas.getContext("2d");
+let nodes = [], edges = [], view = { x: 0, y: 0, k: 1 }, enabled = new Set(TYPES), alpha = 1;
+
+fetch("out/graph_genres.json").then(r => r.json()).then(g => {
+  const genre = new Map(g.nodes.filter(n => n.type === "genre").map(n => [n.id, n]));
+  edges = g.edges.filter(e => TYPES.includes(e.type) && genre.has(e.from) && genre.has(e.to));
+  const used = new Set(edges.flatMap(e => [e.from, e.to]));
+  nodes = [...used].map(id => genre.get(id));
+  const idx = new Map(nodes.map((n, i) => [n.id, i]));
+  nodes.forEach((n, i) => { const a = i * 2.399963, r = 12 * Math.sqrt(i); n.x = r * Math.cos(a); n.y = r * Math.sin(a); n.vx = n.vy = 0; n.deg = 0; });
+  edges.forEach(e => { e.a = idx.get(e.from); e.b = idx.get(e.to); nodes[e.a].deg++; nodes[e.b].deg++; });
+  document.getElementById("count").textContent = `${nodes.length.toLocaleString()} genres, ${edges.length.toLocaleString()} edges`;
+  document.getElementById("msg").remove();
+  const box = document.getElementById("toggles");
+  for (const t of TYPES) {
+    const n = edges.filter(e => e.type === t).length;
+    const l = document.createElement("label");
+    l.innerHTML = `<input type="checkbox" checked> ${t} (${n.toLocaleString()})`;
+    l.firstChild.onchange = ev => { ev.target.checked ? enabled.add(t) : enabled.delete(t); alpha = Math.max(alpha, .3); };
+    box.append(l);
+  }
+  resize(); requestAnimationFrame(tick);
+});
+
+function colour(n) {
+  if (n.date_year == null) return "#59607a";
+  const t = Math.min(1, Math.max(0, (n.date_year - 1500) / 520));
+  return `hsl(${220 - 220 * t}, 80%, 62%)`;
+}
+
+// Force layout: edge springs, gravity, and repulsion from a uniform grid (3x3 cells)
+// so cost stays near-linear for thousands of nodes.
+function step() {
+  const CELL = 60, grid = new Map();
+  for (const n of nodes) {
+    n.vx *= .6; n.vy *= .6;
+    const key = Math.floor(n.x / CELL) + "," + Math.floor(n.y / CELL);
+    (grid.get(key) || grid.set(key, []).get(key)).push(n);
+    n.vx -= n.x * .0008; n.vy -= n.y * .0008;
+  }
+  for (const n of nodes) {
+    const cx = Math.floor(n.x / CELL), cy = Math.floor(n.y / CELL);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const cell = grid.get((cx + i) + "," + (cy + j)); if (!cell) continue;
+      for (const m of cell) {
+        if (m === n) continue;
+        let dx = n.x - m.x, dy = n.y - m.y, d2 = dx * dx + dy * dy + .01;
+        if (d2 > CELL * CELL) continue;
+        const f = 60 / d2; n.vx += dx * f; n.vy += dy * f;
+      }
+    }
+  }
+  for (const e of edges) {
+    if (!enabled.has(e.type)) continue;
+    const a = nodes[e.a], b = nodes[e.b], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
+    const f = (d - 30) * .01 / Math.sqrt(Math.min(a.deg, b.deg));
+    a.vx += dx / d * f; a.vy += dy / d * f; b.vx -= dx / d * f; b.vy -= dy / d * f;
+  }
+  for (const n of nodes) { n.x += n.vx * alpha; n.y += n.vy * alpha; }
+  alpha = Math.max(.02, alpha * .995);
+}
+
+function draw() {
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  ctx.fillStyle = "#07080c"; ctx.fillRect(0, 0, innerWidth, innerHeight);
+  ctx.translate(innerWidth / 2 + view.x, innerHeight / 2 + view.y); ctx.scale(view.k, view.k);
+  ctx.globalCompositeOperation = "lighter"; ctx.lineWidth = .6 / view.k; ctx.strokeStyle = "rgba(120,140,200,.16)";
+  ctx.beginPath();
+  for (const e of edges) if (enabled.has(e.type)) { const a = nodes[e.a], b = nodes[e.b]; ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); }
+  ctx.stroke();
+  for (const n of nodes) { ctx.fillStyle = colour(n); ctx.beginPath(); ctx.arc(n.x, n.y, (1.2 + Math.sqrt(n.deg) * .5) / Math.sqrt(view.k), 0, 6.3); ctx.fill(); }
+  ctx.globalCompositeOperation = "source-over";
+  if (view.k > 2.5) {
+    ctx.fillStyle = "#cfd3e0"; ctx.font = `${10 / view.k}px ui-monospace, Menlo, monospace`;
+    for (const n of nodes) if (n.deg >= 4 && n.label) ctx.fillText(n.label, n.x + 3 / view.k, n.y - 3 / view.k);
+  }
+}
+function tick() { step(); draw(); requestAnimationFrame(tick); }
+function resize() { canvas.width = innerWidth * devicePixelRatio; canvas.height = innerHeight * devicePixelRatio; }
+addEventListener("resize", resize);
+
+let drag = null;
+canvas.onmousedown = e => { drag = { x: e.clientX - view.x, y: e.clientY - view.y }; canvas.style.cursor = "grabbing"; };
+addEventListener("mouseup", () => { drag = null; canvas.style.cursor = "grab"; });
+canvas.onwheel = e => { e.preventDefault(); const k = Math.exp(-e.deltaY * .0015);
+  const mx = e.clientX - innerWidth / 2 - view.x, my = e.clientY - innerHeight / 2 - view.y;
+  view.x -= mx * (k - 1); view.y -= my * (k - 1); view.k *= k; };
+canvas.onmousemove = e => {
+  if (drag) { view.x = e.clientX - drag.x; view.y = e.clientY - drag.y; return; }
+  const wx = (e.clientX - innerWidth / 2 - view.x) / view.k, wy = (e.clientY - innerHeight / 2 - view.y) / view.k;
+  let best = null, bd = (8 / view.k) ** 2;
+  for (const n of nodes) { const d = (n.x - wx) ** 2 + (n.y - wy) ** 2; if (d < bd) { bd = d; best = n; } }
+  const tip = document.getElementById("tip");
+  if (!best) { tip.style.display = "none"; return; }
+  tip.style.display = "block"; tip.style.left = e.clientX + 12 + "px"; tip.style.top = e.clientY + 12 + "px";
+  tip.textContent = `${best.label || best.id} | links ${best.deg} | ${best.date_year ?? "undated"}${best.date_source ? " (" + best.date_source + ")" : ""} | ${best.sources.join("+")}`;
+};
+</script>

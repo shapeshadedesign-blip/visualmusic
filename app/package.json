@@ -1,0 +1,23 @@
+{
+  "name": "music-visual-app",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Browser prototype of the Music Visual genre and artist map",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0",
+    "typescript": "6.0.3",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  }
+}

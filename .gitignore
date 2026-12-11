@@ -1,0 +1,11 @@
+.DS_Store
+node_modules/
+dist/
+
+# Spike: caches, raw and converted dump tables, virtualenv, generated outputs
+spike/.venv/
+spike/cache/
+spike/data/
+spike/out/
+__pycache__/
+*.pyc

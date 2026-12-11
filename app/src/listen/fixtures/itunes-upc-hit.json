@@ -1,0 +1,49 @@
+{
+ "resultCount": 2,
+ "results": [
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 4343464,
+   "collectionId": 6812041311,
+   "amgArtistId": 800298,
+   "artistName": "Münchener Bach-Orchester & Karl Richter",
+   "collectionName": "Bach: Mass in B minor",
+   "collectionCensoredName": "Bach: Mass in B minor",
+   "artistViewUrl": "https://music.apple.com/us/artist/m%C3%BCnchener-bach-orchester/4343464?uo=4",
+   "collectionViewUrl": "https://music.apple.com/us/album/bach-mass-in-b-minor/6812041311?uo=4",
+   "artworkUrl60": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/8f/e4/e5/8fe4e540-4559-9c62-5beb-e53fe8836eb0/06UMGIM42948.rgb.jpg/60x60bb.jpg",
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/8f/e4/e5/8fe4e540-4559-9c62-5beb-e53fe8836eb0/06UMGIM42948.rgb.jpg/100x100bb.jpg",
+   "collectionPrice": 14.99,
+   "collectionExplicitness": "notExplicit",
+   "trackCount": 27,
+   "copyright": "This Compilation ℗ 1962 Deutsche Grammophon GmbH, Berlin",
+   "country": "USA",
+   "currency": "USD",
+   "releaseDate": "1962-01-01T08:00:00Z",
+   "primaryGenreName": "Classical"
+  },
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 4343464,
+   "collectionId": 6812039941,
+   "amgArtistId": 800298,
+   "artistName": "Münchener Bach-Orchester & Karl Richter",
+   "collectionName": "Bach: Mass in B minor",
+   "collectionCensoredName": "Bach: Mass in B minor",
+   "artistViewUrl": "https://music.apple.com/us/artist/m%C3%BCnchener-bach-orchester/4343464?uo=4",
+   "collectionViewUrl": "https://music.apple.com/us/album/bach-mass-in-b-minor/6812039941?uo=4",
+   "artworkUrl60": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/52/db/55/52db55f6-aa5d-ae96-4aa6-3f3765812b47/06UMGIM48077.rgb.jpg/60x60bb.jpg",
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/52/db/55/52db55f6-aa5d-ae96-4aa6-3f3765812b47/06UMGIM48077.rgb.jpg/100x100bb.jpg",
+   "collectionPrice": 19.99,
+   "collectionExplicitness": "notExplicit",
+   "trackCount": 27,
+   "copyright": "This Compilation ℗ 1962 Deutsche Grammophon GmbH, Berlin",
+   "country": "USA",
+   "currency": "USD",
+   "releaseDate": "1962-01-01T08:00:00Z",
+   "primaryGenreName": "Classical"
+  }
+ ]
+}

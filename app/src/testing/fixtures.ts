@@ -1,0 +1,45 @@
+import type { Manifest } from '../data/types';
+
+/** A manifest shaped like the real one (families, hues, centroids, edge types, era map), for tests. */
+export const TEST_MANIFEST: Manifest = {
+  format: 'music-visual-bundle',
+  formatVersion: 1,
+  attribution: 'Contains test data.',
+  counts: { nodes: 0, genres: 0, artists: 0, edges: 74522 },
+  edgeTypes: [
+    { index: 0, name: 'subclass', count: 8072, description: '' },
+    { index: 1, name: 'subgenre', count: 2149, description: '' },
+    { index: 2, name: 'stylistic_origin', count: 5033, description: '' },
+    { index: 3, name: 'derivative', count: 1178, description: '' },
+    { index: 4, name: 'fusion', count: 766, description: '' },
+    { index: 5, name: 'genre_influence', count: 2031, description: '' },
+    { index: 6, name: 'artist_influence', count: 5862, description: '' },
+    { index: 7, name: 'artist_genre', count: 49431, description: '' },
+  ],
+  yearKinds: [
+    { index: 0, name: 'none' },
+    { index: 1, name: 'source' },
+    { index: 2, name: 'artist_derived' },
+    { index: 3, name: 'inferred' },
+  ],
+  noYear: -32768,
+  families: [
+    { index: 0, name: 'Latin', hue: 65, genres: 541, artists: 740, centroid: [553.3, -2.6] },
+    { index: 1, name: 'Metal', hue: 130, genres: 186, artists: 2089, centroid: [382.2, 489.6] },
+    { index: 2, name: 'Hip-hop and urban', hue: 180, genres: 367, artists: 1239, centroid: [-196.6, 335.9] },
+    { index: 3, name: 'Soul, funk and R&B', hue: 95, genres: 103, artists: 1255, centroid: [-17.4, 260.2] },
+    { index: 4, name: 'Jazz and blues', hue: 235, genres: 218, artists: 2080, centroid: [-88.6, 102.8] },
+    { index: 5, name: 'Dance and club', hue: 45, genres: 599, artists: 1330, centroid: [-40.6, 617.6] },
+    { index: 6, name: 'Electronic and experimental', hue: 265, genres: 223, artists: 528, centroid: [6.8, 506.3] },
+    { index: 7, name: 'Classical and art', hue: 10, genres: 500, artists: 3809, centroid: [-524.9, -184.5] },
+    { index: 8, name: 'Sacred and functional', hue: 150, genres: 411, artists: 474, centroid: [-466.3, -430.0] },
+    { index: 9, name: 'Rock and punk', hue: 350, genres: 624, artists: 5710, centroid: [278.0, 230.8] },
+    { index: 10, name: 'Pop', hue: 320, genres: 270, artists: 5162, centroid: [-41.4, 84.7] },
+    { index: 11, name: 'Folk and country', hue: 200, genres: 735, artists: 1121, centroid: [174.7, -529.7] },
+    { index: 12, name: 'Regional and world', hue: 285, genres: 1077, artists: 1085, centroid: [-62.3, -288.5] },
+    { index: 13, name: 'Other', hue: null, genres: 795, artists: 87, centroid: [1168.9, 7.7] },
+  ],
+  bbox: { min: [-1080, -1197, -250], max: [2158, 994, 250], genreCloudRadius: 1000 },
+  zMap: { floorYear: 500, preYear: 1900, postYear: 2025, preShare: 0.18, span: 500 },
+  files: [],
+};
