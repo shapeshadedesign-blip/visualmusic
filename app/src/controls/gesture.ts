@@ -42,3 +42,12 @@ export function twoFingerStep(before: readonly [Pt, Pt], after: readonly [Pt, Pt
   const together = dy0 * dy1 > 0 ? Math.sign(dy0) * Math.min(Math.abs(dy0), Math.abs(dy1)) : 0;
   return { zoom, dTilt: -together * TILT_PER_PIXEL, dYaw };
 }
+
+/**
+ * What a one-pointer drag does. A plain drag does the view's own action (`dragMode`: pan the globe, orbit the flat
+ * map) and a right-, middle- or modifier-drag does the other.
+ */
+export function dragAction(plain: boolean, dragMode: 'pan' | 'orbit'): 'pan' | 'orbit' {
+  const other = dragMode === 'orbit' ? 'pan' : 'orbit';
+  return plain ? dragMode : other;
+}

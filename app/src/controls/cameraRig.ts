@@ -15,6 +15,8 @@ const GROUND = new Plane(new Vector3(0, 0, 1), 0);
  * limited tilt and yaw. Zoom eases towards its goal and keeps the point under the cursor fixed.
  */
 export class CameraRig implements ViewRig {
+  /** A plain drag turns the flat map about its middle, as it turns the globe; right-drag pans. */
+  readonly dragMode = 'orbit' as const;
   readonly target = new Vector3();
   distance = 3000;
   tilt = 0.22;

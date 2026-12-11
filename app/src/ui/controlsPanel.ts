@@ -87,7 +87,7 @@ export function createControlsPanel(g: Graph, lenses: LensRegistry, state: Contr
   const viewSec = section(
     'View',
     segmented('Map view', [{ id: 'flat', label: 'Flat' }, { id: 'globe', label: 'Globe' }], state.view, (id) => hd.onView(id === 'flat' ? 'flat' : 'globe')),
-    h('p', { class: 'note', text: window.matchMedia('(pointer: coarse)').matches ? 'Pinch to zoom. Drag to pan the flat map or turn the globe. With two fingers, twist to spin and drag up or down to tilt.' : 'Scroll to zoom. Drag to pan the flat map or turn the globe. Shift-drag, right-drag or middle-drag to tilt and spin, from any side.' }),
+    h('p', { class: 'note', text: window.matchMedia('(pointer: coarse)').matches ? 'Pinch to zoom. Drag to turn the globe, or to spin and tilt the flat map. With two fingers, twist to spin, and drag to tilt the globe or move the flat map.' : 'Scroll to zoom. Drag to turn the globe, or to spin and tilt the flat map from any side. Right-drag, middle-drag or shift-drag does the other one: pan the flat map, tilt and spin the globe.' }),
     viewNote,
   );
 

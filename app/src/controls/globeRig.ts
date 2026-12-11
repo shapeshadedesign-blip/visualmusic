@@ -16,6 +16,7 @@ const IDENTITY = new Quaternion();
  * stays under it), zoom keeps the point under the cursor fixed, and a fly-to rises over a long trip and settles.
  */
 export class GlobeRig implements ViewRig {
+  readonly dragMode = 'pan' as const;
   readonly n = new Vector3(0, 0, 1);
   readonly u = new Vector3(0, 1, 0);
   distance: number;

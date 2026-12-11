@@ -192,10 +192,14 @@ export class MapScene {
     this.flatRig.onChange = changed;
     this.globeRig.onChange = changed;
     // The pointer drives whichever rig is current, so switching the view needs no new listeners.
+    const self = this;
     const drive = {
       pan: (a: { x: number; y: number }, b: { x: number; y: number }): void => this.current.pan(a, b),
       zoomAt: (f: number, x: number, y: number): void => this.current.zoomAt(f, x, y),
       rotate: (t: number, y: number): void => this.current.rotate(t, y),
+      get dragMode(): 'pan' | 'orbit' {
+        return self.current.dragMode;
+      },
     };
     this.stopPointer = attachPointerControls(this.renderer.domElement, drive, {
       onHover: (x, y) => {

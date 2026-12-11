@@ -1,5 +1,10 @@
 /** What the pointer controls need from a camera rig, whether it moves over a flat map or round a globe. */
 export interface ViewRig {
+  /**
+   * What a plain one-pointer drag does: 'pan' drags the map or globe under the pointer, 'orbit' spins and tilts the
+   * view about the point in the middle. The other action is on right-, middle- or modifier-drag.
+   */
+  readonly dragMode: 'pan' | 'orbit';
   /** Distance from the camera to the point it looks at. */
   distance: number;
   reducedMotion: boolean;

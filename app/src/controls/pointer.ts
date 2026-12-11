@@ -1,5 +1,5 @@
 import { Vector2 } from 'three';
-import { twoFingerStep } from './gesture';
+import { dragAction, twoFingerStep } from './gesture';
 import type { ViewRig } from './viewRig';
 
 export interface PointerHandlers {
@@ -11,11 +11,17 @@ export interface PointerHandlers {
 }
 
 const DRAG_THRESHOLD = 4;
+/** Which way a sideways drag spins the view; chosen so the map follows the pointer. */
+const ORBIT_SIGN = 1;
 
-/** Drag to pan, wheel or pinch to zoom at the cursor, right-drag, middle-drag or shift-drag to tilt and spin; with two fingers, twist to spin and drag up or down together to tilt. A shift-click that does not drag is an additive click. */
-export function attachPointerControls(el: HTMLElement, rig: Pick<ViewRig, 'pan' | 'zoomAt' | 'rotate'>, handlers: PointerHandlers): () => void {
+/**
+ * Wheel or pinch to zoom at the cursor. A plain drag pans (the globe) or orbits (the flat map); right-drag, middle-drag
+ * or shift-drag does the other. With two fingers on the globe, twist to spin and drag up or down together to tilt; on the
+ * flat map two fingers drag it along and twist spins it. A shift-click that does not drag is an additive click. */
+export function attachPointerControls(el: HTMLElement, rig: Pick<ViewRig, 'pan' | 'zoomAt' | 'rotate' | 'dragMode'>, handlers: PointerHandlers): () => void {
   const pointers = new Map<number, { x: number; y: number }>();
-  let mode: 'none' | 'pan' | 'tilt' | 'pinch' = 'none';
+  // 'main' is a plain drag (pan or orbit, whichever the view uses) and 'other' is the alternative on right-drag and modifiers.
+  let mode: 'none' | 'main' | 'other' | 'pinch' = 'none';
   let downX = 0;
   let downY = 0;
   let moved = false;
@@ -40,7 +46,7 @@ export function attachPointerControls(el: HTMLElement, rig: Pick<ViewRig, 'pan' 
       downY = e.clientY;
       moved = false;
       additive = e.button === 0 && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey;
-      mode = e.button === 2 || e.button === 1 || e.shiftKey || e.altKey || e.ctrlKey ? 'tilt' : 'pan';
+      mode = e.button === 2 || e.button === 1 || e.shiftKey || e.altKey || e.ctrlKey ? 'other' : 'main';
     } else if (pointers.size === 2) {
       mode = 'pinch';
       moved = true;
@@ -59,9 +65,17 @@ export function attachPointerControls(el: HTMLElement, rig: Pick<ViewRig, 'pan' 
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       const after = [...pointers.values()] as [{ x: number; y: number }, { x: number; y: number }];
       const step = twoFingerStep(before, after);
-      const mid = ndc((after[0].x + after[1].x) / 2, (after[0].y + after[1].y) / 2);
+      const mx = (after[0].x + after[1].x) / 2;
+      const my = (after[0].y + after[1].y) / 2;
+      const mid = ndc(mx, my);
       if (step.zoom !== 1) rig.zoomAt(step.zoom, mid.x, mid.y);
-      if (step.dTilt !== 0 || step.dYaw !== 0) rig.rotate(step.dTilt, step.dYaw);
+      if (rig.dragMode === 'orbit') {
+        // The flat map turns under one finger, so two fingers drag it along; twisting still spins it.
+        const px = (before[0].x + before[1].x) / 2;
+        const py = (before[0].y + before[1].y) / 2;
+        if (px !== mx || py !== my) rig.pan(ndc(px, py, 0), ndc(mx, my, 1));
+        if (step.dYaw !== 0) rig.rotate(0, step.dYaw);
+      } else if (step.dTilt !== 0 || step.dYaw !== 0) rig.rotate(step.dTilt, step.dYaw);
       return;
     }
     const dx = e.clientX - prev.x;
@@ -69,18 +83,18 @@ export function attachPointerControls(el: HTMLElement, rig: Pick<ViewRig, 'pan' 
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (!moved && Math.hypot(e.clientX - downX, e.clientY - downY) > DRAG_THRESHOLD) moved = true;
     if (!moved) return;
-    if (mode === 'pan') rig.pan(ndc(e.clientX - dx, e.clientY - dy, 0), ndc(e.clientX, e.clientY, 1));
-    else if (mode === 'tilt') rig.rotate(-dy * 0.006, dx * 0.006);
+    if (dragAction(mode === 'main', rig.dragMode) === 'orbit') rig.rotate(-dy * 0.006, ORBIT_SIGN * dx * 0.006);
+    else rig.pan(ndc(e.clientX - dx, e.clientY - dy, 0), ndc(e.clientX, e.clientY, 1));
   };
 
   const up = (e: PointerEvent): void => {
     const had = pointers.delete(e.pointerId);
     if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
     if (had && pointers.size === 0) {
-      if (!moved && e.button === 0 && (mode === 'pan' || (mode === 'tilt' && additive))) handlers.onClick(e.clientX - rect().left, e.clientY - rect().top, additive);
+      if (!moved && e.button === 0 && (mode === 'main' || (mode === 'other' && additive))) handlers.onClick(e.clientX - rect().left, e.clientY - rect().top, additive);
       mode = 'none';
     } else if (pointers.size === 1) {
-      mode = 'pan';
+      mode = 'main';
       const p = [...pointers.values()][0] as { x: number; y: number };
       downX = p.x;
       downY = p.y;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { twoFingerStep, TILT_PER_PIXEL } from './gesture';
+import { dragAction, twoFingerStep, TILT_PER_PIXEL } from './gesture';
 
 const f = (ax: number, ay: number, bx: number, by: number): [{ x: number; y: number }, { x: number; y: number }] => [{ x: ax, y: ay }, { x: bx, y: by }];
 
@@ -49,5 +49,16 @@ describe('twoFingerStep', () => {
     const s = twoFingerStep(f(10, 10, 10, 10), f(20, 20, 20, 20));
     expect(s.zoom).toBe(1);
     expect(s.dYaw).toBe(0);
+  });
+});
+
+describe('dragAction', () => {
+  it('a plain drag orbits the flat map and pans the globe', () => {
+    expect(dragAction(true, 'orbit')).toBe('orbit');
+    expect(dragAction(true, 'pan')).toBe('pan');
+  });
+  it('right-, middle- or modifier-drag does the other one', () => {
+    expect(dragAction(false, 'orbit')).toBe('pan');
+    expect(dragAction(false, 'pan')).toBe('orbit');
   });
 });
