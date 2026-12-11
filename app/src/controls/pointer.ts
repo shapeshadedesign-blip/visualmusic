@@ -1,5 +1,6 @@
 import { Vector2 } from 'three';
 import { dragAction, twoFingerStep } from './gesture';
+import { VelocityTracker } from './inertia';
 import type { ViewRig } from './viewRig';
 
 export interface PointerHandlers {
@@ -13,12 +14,14 @@ export interface PointerHandlers {
 const DRAG_THRESHOLD = 4;
 /** Which way a sideways drag spins the view; chosen so the map follows the pointer. */
 const ORBIT_SIGN = 1;
+/** Radians of tilt or turn per pixel of drag. */
+const RADIANS_PER_PIXEL = 0.006;
 
 /**
  * Wheel or pinch to zoom at the cursor. A plain drag pans (the globe) or orbits (the flat map); right-drag, middle-drag
  * or shift-drag does the other. With two fingers on the globe, twist to spin and drag up or down together to tilt; on the
  * flat map two fingers drag it along and twist spins it. A shift-click that does not drag is an additive click. */
-export function attachPointerControls(el: HTMLElement, rig: Pick<ViewRig, 'pan' | 'zoomAt' | 'rotate' | 'dragMode'>, handlers: PointerHandlers): () => void {
+export function attachPointerControls(el: HTMLElement, rig: Pick<ViewRig, 'pan' | 'zoomAt' | 'rotate' | 'dragMode' | 'fling' | 'stopFling'>, handlers: PointerHandlers): () => void {
   const pointers = new Map<number, { x: number; y: number }>();
   // 'main' is a plain drag (pan or orbit, whichever the view uses) and 'other' is the alternative on right-drag and modifiers.
   let mode: 'none' | 'main' | 'other' | 'pinch' = 'none';
@@ -26,6 +29,8 @@ export function attachPointerControls(el: HTMLElement, rig: Pick<ViewRig, 'pan' 
   let downY = 0;
   let moved = false;
   let additive = false;
+  const velocity = new VelocityTracker();
+  let dragging: 'pan' | 'orbit' | null = null;
   // The canvas fills the window; measuring it on every pointer move would force a layout after each label update.
   let box = el.getBoundingClientRect();
   const measure = new ResizeObserver(() => (box = el.getBoundingClientRect()));
@@ -39,6 +44,7 @@ export function attachPointerControls(el: HTMLElement, rig: Pick<ViewRig, 'pan' 
   };
 
   const down = (e: PointerEvent): void => {
+    rig.stopFling();
     el.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 1) {
@@ -47,9 +53,12 @@ export function attachPointerControls(el: HTMLElement, rig: Pick<ViewRig, 'pan' 
       moved = false;
       additive = e.button === 0 && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey;
       mode = e.button === 2 || e.button === 1 || e.shiftKey || e.altKey || e.ctrlKey ? 'other' : 'main';
+      velocity.reset();
+      dragging = null;
     } else if (pointers.size === 2) {
       mode = 'pinch';
       moved = true;
+      dragging = null;
     }
   };
 
@@ -83,18 +92,31 @@ export function attachPointerControls(el: HTMLElement, rig: Pick<ViewRig, 'pan' 
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (!moved && Math.hypot(e.clientX - downX, e.clientY - downY) > DRAG_THRESHOLD) moved = true;
     if (!moved) return;
-    if (dragAction(mode === 'main', rig.dragMode) === 'orbit') rig.rotate(-dy * 0.006, ORBIT_SIGN * dx * 0.006);
+    dragging = dragAction(mode === 'main', rig.dragMode);
+    velocity.add(performance.now(), e.clientX, e.clientY);
+    if (dragging === 'orbit') rig.rotate(-dy * RADIANS_PER_PIXEL, ORBIT_SIGN * dx * RADIANS_PER_PIXEL);
     else rig.pan(ndc(e.clientX - dx, e.clientY - dy, 0), ndc(e.clientX, e.clientY, 1));
+  };
+
+  // Let go of a moving drag: the view carries on the way the pointer was going and slows down.
+  const release = (e: PointerEvent): void => {
+    const v = velocity.velocity(performance.now());
+    if (!v) return;
+    if (dragging === 'orbit') rig.fling('rotate', -v.y * RADIANS_PER_PIXEL, ORBIT_SIGN * v.x * RADIANS_PER_PIXEL);
+    else rig.fling('pan', (v.x / rect().width) * 2, -(v.y / rect().height) * 2, { x: ndc(e.clientX, e.clientY, 0).x, y: ndc(e.clientX, e.clientY, 0).y });
   };
 
   const up = (e: PointerEvent): void => {
     const had = pointers.delete(e.pointerId);
     if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
     if (had && pointers.size === 0) {
+      if (moved && dragging !== null) release(e);
       if (!moved && e.button === 0 && (mode === 'main' || (mode === 'other' && additive))) handlers.onClick(e.clientX - rect().left, e.clientY - rect().top, additive);
       mode = 'none';
     } else if (pointers.size === 1) {
       mode = 'main';
+      velocity.reset();
+      dragging = null;
       const p = [...pointers.values()][0] as { x: number; y: number };
       downX = p.x;
       downY = p.y;

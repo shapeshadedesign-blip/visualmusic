@@ -1,4 +1,5 @@
 import { PerspectiveCamera, Plane, Raycaster, Vector2, Vector3 } from 'three';
+import { FlingDriver } from './inertia';
 import type { ViewRig } from './viewRig';
 
 export interface RigLimits {
@@ -22,6 +23,7 @@ export class CameraRig implements ViewRig {
   tilt = 0.22;
   yaw = 0;
   private goalDistance = 3000;
+  private readonly flinger = new FlingDriver();
   private anchor: { world: Vector3; ndc: Vector2 } | null = null;
   private fly: { to: Vector3; dist: number } | null = null;
   private readonly ray = new Raycaster();
@@ -38,6 +40,7 @@ export class CameraRig implements ViewRig {
   }
 
   setView(x: number, y: number, distance: number): void {
+    this.flinger.stop();
     this.target.set(x, y, 0);
     this.distance = this.goalDistance = this.clampDistance(distance);
     this.fly = null;
@@ -46,7 +49,7 @@ export class CameraRig implements ViewRig {
 
   /** True while an ease towards a goal distance or a fly-to is still running. */
   get animating(): boolean {
-    return this.fly !== null || Math.abs(this.distance - this.goalDistance) > this.goalDistance * 1e-4;
+    return this.fly !== null || this.flinger.active || Math.abs(this.distance - this.goalDistance) > this.goalDistance * 1e-4;
   }
 
   /** World position on the ground plane under a point given in normalised device coordinates. */
@@ -82,7 +85,18 @@ export class CameraRig implements ViewRig {
     this.apply();
   }
 
+  fling(kind: 'pan' | 'rotate', a: number, b: number, at?: { x: number; y: number }): void {
+    if (this.reducedMotion) return;
+    this.flinger.start(kind, a, b, at);
+    this.onChange?.();
+  }
+
+  stopFling(): void {
+    this.flinger.stop();
+  }
+
   flyTo(x: number, y: number, distance: number): void {
+    this.flinger.stop();
     const to = new Vector3(x, y, 0);
     const d = this.clampDistance(distance);
     if (this.reducedMotion) {
@@ -98,7 +112,7 @@ export class CameraRig implements ViewRig {
   /** Eases towards goals. dt in seconds. */
   update(dt: number): void {
     const k = this.reducedMotion ? 1 : 1 - Math.exp(-dt * 9);
-    let changed = false;
+    let changed = this.flinger.step(dt, this);
     if (this.fly) {
       this.target.lerp(this.fly.to, k);
       if (this.target.distanceTo(this.fly.to) < 0.5) this.fly = null;

@@ -18,6 +18,14 @@ export interface ViewRig {
   zoomAt(factor: number, ndcX: number, ndcY: number): void;
   /** Tilt and turn the view. */
   rotate(dTilt: number, dYaw: number): void;
+  /**
+   * Keeps the view moving after a drag is let go, slowing under friction. For 'pan' the speeds are ndc per second,
+   * carried on from the point `at` where the pointer let go; for 'rotate' they are tilt and turn in radians per second.
+   * Does nothing under reduced motion.
+   */
+  fling(kind: 'pan' | 'rotate', a: number, b: number, at?: { x: number; y: number }): void;
+  /** Ends any fling at once (a new touch of the map). */
+  stopFling(): void;
   /** Eases towards goals. dt in seconds. */
   update(dt: number): void;
 }

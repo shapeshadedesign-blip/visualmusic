@@ -1,4 +1,5 @@
 import { PerspectiveCamera, Quaternion, Raycaster, Sphere, Vector2, Vector3 } from 'three';
+import { FlingDriver } from './inertia';
 import type { ViewRig } from './viewRig';
 
 export interface GlobeLimits {
@@ -24,6 +25,7 @@ export class GlobeRig implements ViewRig {
   reducedMotion = false;
   onChange: (() => void) | null = null;
   private goalDistance: number;
+  private readonly flinger = new FlingDriver();
   private anchor: { dir: Vector3; ndc: Vector2 } | null = null;
   private fly: { to: Vector3; dist: number; tilt: number | null; total: number; peak: number } | null = null;
   private readonly ray = new Raycaster();
@@ -47,11 +49,12 @@ export class GlobeRig implements ViewRig {
   }
 
   get animating(): boolean {
-    return this.fly !== null || Math.abs(this.distance - this.goalDistance) > this.goalDistance * 1e-4;
+    return this.fly !== null || this.flinger.active || Math.abs(this.distance - this.goalDistance) > this.goalDistance * 1e-4;
   }
 
   /** Jumps to look at `dir` (a unit direction) from `distance`, level and facing up the screen as `up` says. */
   setView(dir: Vector3, distance: number, tilt?: number, up?: Vector3): void {
+    this.flinger.stop();
     this.n.copy(dir).normalize();
     if (up) this.u.copy(up);
     this.orthonormalise();
@@ -104,8 +107,19 @@ export class GlobeRig implements ViewRig {
     this.apply();
   }
 
+  fling(kind: 'pan' | 'rotate', a: number, b: number, at?: { x: number; y: number }): void {
+    if (this.reducedMotion) return;
+    this.flinger.start(kind, a, b, at);
+    this.onChange?.();
+  }
+
+  stopFling(): void {
+    this.flinger.stop();
+  }
+
   /** Flies to look at `dir` from `distance`; over a long trip it rises first, then settles. */
   flyTo(dir: Vector3, distance: number, tilt?: number): void {
+    this.flinger.stop();
     const to = dir.clone().normalize();
     const dist = this.clampDistance(distance);
     if (this.reducedMotion) {
@@ -122,7 +136,7 @@ export class GlobeRig implements ViewRig {
 
   update(dt: number): void {
     const k = this.reducedMotion ? 1 : 1 - Math.exp(-dt * 9);
-    let changed = false;
+    let changed = this.flinger.step(dt, this);
     const f = this.fly;
     if (f) {
       const ang = this.n.angleTo(f.to);

@@ -197,6 +197,8 @@ export class MapScene {
       pan: (a: { x: number; y: number }, b: { x: number; y: number }): void => this.current.pan(a, b),
       zoomAt: (f: number, x: number, y: number): void => this.current.zoomAt(f, x, y),
       rotate: (t: number, y: number): void => this.current.rotate(t, y),
+      fling: (kind: 'pan' | 'rotate', a: number, b: number, at?: { x: number; y: number }): void => this.current.fling(kind, a, b, at),
+      stopFling: (): void => this.current.stopFling(),
       get dragMode(): 'pan' | 'orbit' {
         return self.current.dragMode;
       },
