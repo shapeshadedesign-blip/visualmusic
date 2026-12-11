@@ -5,11 +5,18 @@ import type { ViewRig } from './viewRig';
 export interface RigLimits {
   minDistance: number;
   maxDistance: number;
+  /** Furthest the camera tilts from straight down; pi or more means no limit, and it turns freely over the top and underneath. */
   maxTilt: number;
   maxYaw: number;
 }
 
 const GROUND = new Plane(new Vector3(0, 0, 1), 0);
+
+/** An angle brought into (-pi, pi], so a view that keeps turning never builds up a huge number. */
+export function wrapAngle(a: number): number {
+  const t = (a + Math.PI) % (2 * Math.PI);
+  return (t <= 0 ? t + 2 * Math.PI : t) - Math.PI;
+}
 
 /**
  * Camera state for a map viewed mostly from above: a target on the ground plane, a distance, and a
@@ -80,7 +87,7 @@ export class CameraRig implements ViewRig {
   }
 
   rotate(dTilt: number, dYaw: number): void {
-    this.tilt = Math.min(Math.max(this.tilt + dTilt, 0), this.limits.maxTilt);
+    this.tilt = this.limits.maxTilt >= Math.PI ? wrapAngle(this.tilt + dTilt) : Math.min(Math.max(this.tilt + dTilt, 0), this.limits.maxTilt);
     this.yaw = Math.min(Math.max(this.yaw + dYaw, -this.limits.maxYaw), this.limits.maxYaw);
     this.apply();
   }

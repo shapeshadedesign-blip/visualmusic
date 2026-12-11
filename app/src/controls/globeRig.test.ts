@@ -124,3 +124,37 @@ describe('GlobeRig', () => {
     expect(r.u.dot(r.n)).toBeCloseTo(0, 9);
   });
 });
+
+describe('GlobeRig tilt past the horizon', () => {
+  const free = (distance: number): GlobeRig => {
+    const camera = new PerspectiveCamera(32, 1.5, 10, 30000);
+    camera.updateProjectionMatrix();
+    return new GlobeRig(camera, R, { minDistance: 90, maxDistance: 4000, maxTilt: Math.PI }, distance);
+  };
+
+  it('tilts past the horizon, and right round to the far side from high up', () => {
+    const r = free(2000);
+    r.rotate(10, 0);
+    expect(r.tilt).toBeCloseTo(Math.PI, 6);
+    expect(r.camera.position.length()).toBeGreaterThan(R);
+  });
+
+  it('never lets the camera sink into the globe, however close it is', () => {
+    for (const d of [90, 200, 500, 800, 1500]) {
+      const r = free(d);
+      r.rotate(10, 0);
+      expect(r.camera.position.length()).toBeGreaterThanOrEqual(R);
+    }
+  });
+
+  it('lowers the allowed tilt when zooming in', () => {
+    const r = free(2000);
+    r.rotate(10, 0);
+    const high = r.tilt;
+    r.zoomAt(20, 0, 0);
+    r.reducedMotion = true;
+    r.update(1);
+    expect(r.tilt).toBeLessThan(high);
+    expect(r.camera.position.length()).toBeGreaterThanOrEqual(R);
+  });
+});

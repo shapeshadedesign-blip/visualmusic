@@ -1,6 +1,6 @@
 import { PerspectiveCamera } from 'three';
 import { describe, expect, it } from 'vitest';
-import { CameraRig } from './cameraRig';
+import { CameraRig, wrapAngle } from './cameraRig';
 
 function rig(): CameraRig {
   const camera = new PerspectiveCamera(32, 1.5, 10, 30000);
@@ -44,5 +44,37 @@ describe('CameraRig turning', () => {
     const before = r.target.clone();
     r.pan({ x: 0, y: 0.99 }, { x: 0, y: 0.98 });
     expect(r.target.distanceTo(before)).toBeLessThan(r.distance * 8);
+  });
+});
+
+describe('CameraRig with no tilt limit', () => {
+  const free = (): CameraRig => new CameraRig(new PerspectiveCamera(32, 1.5, 10, 30000), { minDistance: 90, maxDistance: 9000, maxTilt: Math.PI, maxYaw: Infinity });
+
+  it('tilts over the top and underneath, all the way round and back', () => {
+    const r = free();
+    r.tilt = 0;
+    for (let i = 0; i < 720; i++) r.rotate((2 * Math.PI) / 360, 0);
+    expect(r.tilt).toBeCloseTo(0, 6);
+    expect(Math.abs(r.tilt)).toBeLessThanOrEqual(Math.PI);
+  });
+
+  it('can be put under the map, looking up at it, with a usable view', () => {
+    const r = free();
+    r.tilt = 0;
+    r.rotate(2.5, 0.4);
+    expect(r.camera.position.z).toBeLessThan(0);
+    expect(r.camera.up.length()).toBeCloseTo(1, 9);
+    const dir = r.target.clone().sub(r.camera.position).normalize();
+    expect(Math.abs(r.camera.up.dot(dir))).toBeLessThan(1e-9);
+  });
+});
+
+describe('wrapAngle', () => {
+  it('brings any angle into (-pi, pi]', () => {
+    expect(wrapAngle(0)).toBe(0);
+    expect(wrapAngle(Math.PI)).toBeCloseTo(Math.PI, 12);
+    expect(wrapAngle(-Math.PI)).toBeCloseTo(Math.PI, 12);
+    expect(wrapAngle(3 * Math.PI + 0.2)).toBeCloseTo(-Math.PI + 0.2, 9);
+    expect(wrapAngle(-7)).toBeCloseTo(-7 + 2 * Math.PI, 9);
   });
 });

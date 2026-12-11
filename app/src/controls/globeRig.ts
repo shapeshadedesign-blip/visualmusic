@@ -163,6 +163,8 @@ export class GlobeRig implements ViewRig {
   }
 
   apply(): void {
+    // Zooming in lowers how far it may tilt.
+    this.tilt = this.clampTilt(this.tilt);
     const st = Math.sin(this.tilt);
     const ct = Math.cos(this.tilt);
     const cam = this.camera;
@@ -195,7 +197,19 @@ export class GlobeRig implements ViewRig {
     return Math.min(Math.max(d, this.limits.minDistance), this.limits.maxDistance);
   }
 
+  /**
+   * Tilt runs from straight down, past the horizon, as far as the camera can go without sinking into the globe
+   * (right round to the far side when it is high enough), so the globe can be seen from any angle.
+   */
   private clampTilt(t: number): number {
-    return Math.min(Math.max(t, 0), this.limits.maxTilt);
+    return Math.min(Math.max(t, 0), Math.min(this.limits.maxTilt, this.outsideTilt()));
+  }
+
+  /** The largest tilt that keeps the camera outside the surface at the current distance. */
+  private outsideTilt(): number {
+    const R = this.radius;
+    const d = this.distance;
+    const c = (0.004 * R * R - d * d) / (2 * R * d);
+    return Math.acos(Math.min(Math.max(c, -1), 1));
   }
 }
