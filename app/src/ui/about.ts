@@ -2,7 +2,7 @@ import type { Manifest } from '../data/types';
 import { h } from './dom';
 
 const PRIVACY_POINTS = [
-  'Opening an album asks the Cover Art Archive (coverartarchive.org, which hands over to archive.org) for its cover. Your browser contacts them directly, so they see your IP address. No referrer is sent.',
+  'Opening an album asks the Cover Art Archive (coverartarchive.org, which hands over to archive.org) for its cover. Selecting a genre does the same for the covers of its ten top albums, which are shown on the map; the Covers on the map button in the selection panel turns that off. Your browser contacts them directly, so they see your IP address. No referrer is sent.',
   'Open in your platform is a link. Nothing is contacted until you follow it, and it opens in a new tab.',
   'Play here loads the player from your chosen platform (Spotify, Apple Music, Tidal or YouTube Music) only after you press it. That provider sees your IP address and may set cookies. The player runs in a sandboxed frame.',
   'Your library is optional. Pasting a list of artists needs no login and sends nothing anywhere: the names are matched to the map in this page. Logging in with Spotify happens only when you press the button. It sends you to accounts.spotify.com, and then this page reads your top artists and recent plays from api.spotify.com, and nothing else. Access is read-only unless you choose to make a playlist: that is a separate step, it asks Spotify for permission to create playlists on your account, and nothing is created until you confirm the name and whether it is public or private. There is no server, and the login keeps no secret.',

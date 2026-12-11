@@ -1105,3 +1105,58 @@ body.theme-mono .ramp-bar {
   text-decoration: none;
   margin-right: 6px;
 }
+
+/* Album covers on the map: the top albums of the selected genre, each at its artist */
+.covers {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.cover {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  overflow: hidden;
+  background: var(--fill);
+  border: 2px solid var(--frame, var(--line-strong));
+  cursor: pointer;
+  pointer-events: auto;
+  will-change: transform;
+}
+.cover[hidden] {
+  display: none;
+}
+.cover:hover,
+.cover:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+  z-index: 1;
+}
+.cover-thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cover-title {
+  position: absolute;
+  inset: 0;
+  padding: 2px;
+  overflow: hidden;
+  font-size: 8.5px;
+  line-height: 1.1;
+  color: var(--dim);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.cover.loaded .cover-title {
+  display: none;
+}
+.covers-toggle[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+}

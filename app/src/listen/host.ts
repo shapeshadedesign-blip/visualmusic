@@ -13,6 +13,12 @@ export interface HostDeps {
   familyColour(node: number): string;
   onPickArtist(node: number): void;
   onLayout(): void;
+  /** The page the album covers on the map are laid over (the map's stage). */
+  overlay: HTMLElement;
+  /** Screen position in css pixels of a node, and whether it is in front of the camera. */
+  project(node: number, out: { x: number; y: number }): boolean;
+  /** Calls `fn` whenever the map view moves. */
+  onView(fn: () => void): void;
   /** The album data does not fit this bundle (or is unusable): listening is switched off for the session. */
   onUnavailable(): void;
 }

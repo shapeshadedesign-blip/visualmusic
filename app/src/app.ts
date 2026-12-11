@@ -99,6 +99,8 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
   /** The Add to selection button is pressed: a click or tap on the map adds a node instead of replacing the selection. */
   let adding = false;
   let hovered = -1;
+  /** Things that follow the map view (the album covers), told whenever it moves. */
+  const viewListeners: (() => void)[] = [];
 
   const hud = createHud();
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -114,7 +116,10 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
       } else select(i >= 0 ? i : null);
     },
     onStats: params.debug ? (s) => hud.debug(s, `${graph.count.toLocaleString('en-GB')} nodes, ${graph.edgeCount.toLocaleString('en-GB')} edges${synthetic ? ' (synthetic)' : ''}\ndistance ${scene.distance.toFixed(0)}  labels ${names.state.status}`) : undefined,
-    onView: () => labelLayer.invalidate(),
+    onView: () => {
+      labelLayer.invalidate();
+      for (const fn of viewListeners) fn();
+    },
   });
   const panelRects = trackRects(() => [...stage.querySelectorAll<HTMLElement>('.panel, .brand')]);
   const labelLayer = new LabelLayer(stage, scene, graph, names, {
@@ -140,6 +145,9 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
       dockParent: left,
       familyColour,
       onPickArtist: (i) => reveal(i),
+      overlay: stage,
+      project: (i, out) => scene.project(i, out),
+      onView: (fn) => void viewListeners.push(fn),
       onLayout: () => {
         panelRects.refresh();
         labelLayer.invalidate();

@@ -3,12 +3,14 @@ import type { LabelStore } from '../data/labels';
 import { KIND_ARTIST } from '../data/types';
 import { h } from '../ui/dom';
 import { albumRecord, albumsOfArtist, albumsOfGenre, artistSlots, hasArtistSlot, ownerNodes, type AlbumData } from './albumData';
+import { CoverLayer, type CoverItem } from './coverLayer';
 import { Dock } from './dock';
 import { AppleResolver } from './itunes';
 import { loadAlbums, type AlbumsLoad } from './loadAlbums';
 import type { PlatformPreference } from './preference';
 import { hasAnyId } from './platforms';
 import { RateLimiter } from './rateLimiter';
+import { topAlbumsOfGenre, TOP_ALBUMS, type TopAlbum } from './topAlbums';
 
 /** The lazily loaded half of the listening feature: album lists in the selection panel and the listen dock. */
 export interface ListenDeps {
@@ -23,6 +25,12 @@ export interface ListenDeps {
   /** Select and highlight an artist on the map (the artist of the album just opened). */
   onPickArtist(node: number): void;
   onLayout(): void;
+  /** The page the album covers on the map are laid over (the map's stage). */
+  overlay: HTMLElement;
+  /** Screen position in css pixels of a node, and whether it is in front of the camera. */
+  project(node: number, out: { x: number; y: number }): boolean;
+  /** Calls `fn` whenever the map view moves. */
+  onView(fn: () => void): void;
 }
 
 export interface ListenController {
@@ -49,8 +57,14 @@ class Controller implements ListenController {
   private dockOwner: number | null = null;
   /** Artist nodes that have a genre edge to the current genre, to credit the right artist of a shared album. */
   private genreArtists: Set<number> | null = null;
+  private readonly covers: CoverLayer;
+  /** Whether the selected genre's top albums are shown as covers on the map. On by default; kept for the session. */
+  private coversOn = true;
 
   constructor(private readonly deps: ListenDeps, private readonly data: AlbumData) {
+    // A cover opens the album in the dock and leaves the selection alone, so the genre's covers stay in view.
+    this.covers = new CoverLayer(deps.overlay, deps.project, (album, owner) => this.openAlbum(album, owner, false));
+    deps.onView(() => this.covers.invalidate());
     const apple = new AppleResolver({
       fetch: window.fetch.bind(window),
       limiter: new RateLimiter(LOOKUPS_PER_MINUTE, 60_000),
@@ -85,12 +99,15 @@ class Controller implements ListenController {
   private render(): void {
     const { slot, graph, names } = this.deps;
     const node = this.node;
+    this.covers.clear();
     if (node === null) {
       slot.replaceChildren();
       return;
     }
     const isArtist = graph.nodes.kind[node] === KIND_ARTIST;
-    const ids = isArtist ? albumsOfArtist(this.data, node) : albumsOfGenre(this.data, node);
+    // A genre shows its top albums; only a genre with no artists that have albums falls back to the start-here list.
+    const top: TopAlbum[] = isArtist ? [] : topAlbumsOfGenre(graph, this.data, node);
+    const ids = isArtist ? albumsOfArtist(this.data, node) : top.length > 0 ? top.map((t) => t.album) : albumsOfGenre(this.data, node);
     if (ids.length === 0) {
       const text = isArtist
         ? hasArtistSlot(this.data, node)
@@ -100,17 +117,48 @@ class Controller implements ListenController {
       slot.replaceChildren(h('p', { class: 'note', text }));
       return;
     }
-    const rows = ids.map((id) => {
-      const owner = isArtist ? node : this.ownerFor(id, node);
+    const rows = ids.map((id, i) => {
+      const owner = isArtist ? node : top.length > 0 ? ((top[i] as TopAlbum).owner) : this.ownerFor(id, node);
       const sub = isArtist || owner === null ? null : names.name(owner);
       return this.row(id, owner, isArtist, sub);
     });
+    const heading = isArtist ? 'Albums, oldest first' : top.length > 0 ? 'Top albums' : 'Start here';
+    const note = isArtist ? null : top.length > 0 ? `The ${TOP_ALBUMS} most notable, one per artist, from this genre and its subgenres.` : 'Early to late, from artists linked to this genre.';
+    const toggle = top.length > 0 ? this.coversToggle() : null;
     slot.replaceChildren(
-      h('h4', { text: isArtist ? 'Albums, oldest first' : 'Start here' }),
-      ...(isArtist ? [] : [h('p', { class: 'note', text: 'Early to late, from artists linked to this genre.' })]),
-      h('ol', { class: 'albums', 'aria-label': isArtist ? 'Albums' : 'Start here albums' }, ...rows),
+      h('h4', { text: heading }),
+      ...(note === null ? [] : [h('p', { class: 'note', text: note })]),
+      ...(toggle === null ? [] : [toggle]),
+      h('ol', { class: 'albums', 'aria-label': isArtist ? 'Albums' : `${heading} albums` }, ...rows),
     );
+    if (top.length > 0 && this.coversOn) this.covers.set(this.coverItems(top, node));
     this.markActive();
+  }
+
+  private coverItems(top: readonly TopAlbum[], genre: number): CoverItem[] {
+    const { names, familyColour } = this.deps;
+    return top.map((t) => {
+      const rec = albumRecord(this.data, t.album);
+      return {
+        album: t.album,
+        owner: t.owner,
+        at: t.owner ?? genre,
+        title: rec.title,
+        mbid: rec.mbid,
+        artistName: t.owner === null ? null : names.name(t.owner),
+        colour: t.owner === null ? null : familyColour(t.owner),
+      };
+    });
+  }
+
+  /** Turns the covers on the map on or off. Off, no cover is requested. */
+  private coversToggle(): HTMLElement {
+    const b = h('button', { type: 'button', class: 'link-button covers-toggle', 'aria-pressed': String(this.coversOn), text: 'Covers on the map' });
+    b.addEventListener('click', () => {
+      this.coversOn = !this.coversOn;
+      this.render();
+    });
+    return b;
   }
 
   private ownerFor(album: number, genre: number): number | null {
@@ -133,11 +181,11 @@ class Controller implements ListenController {
     return h('li', {}, button);
   }
 
-  private openAlbum(id: number, owner: number | null): void {
+  private openAlbum(id: number, owner: number | null, select = true): void {
     const { names, familyColour, onPickArtist } = this.deps;
     this.dockOwner = owner;
     this.dock.open({ record: albumRecord(this.data, id), artistName: owner === null ? null : names.name(owner), colour: owner === null ? null : familyColour(owner) });
-    if (owner !== null && owner !== this.node) onPickArtist(owner);
+    if (select && owner !== null && owner !== this.node) onPickArtist(owner);
     else this.markActive();
   }
 
