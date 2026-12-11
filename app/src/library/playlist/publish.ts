@@ -138,11 +138,22 @@ export type PublishOutcome =
   | { status: 'done'; url: string | null; tracks: number }
   /** The playlist exists but only some tracks went in. */
   | { status: 'partial'; url: string | null; added: number; of: number; reason: SpotifyErrorKind; retryAfterMs?: number }
-  /** Nothing was created. */
-  | { status: 'failed'; reason: SpotifyErrorKind; retryAfterMs?: number };
+  /** Spotify refused the request outright, so nothing was created. */
+  | { status: 'failed'; reason: SpotifyErrorKind; retryAfterMs?: number }
+  /**
+   * The create call failed in a way that does not say whether the playlist exists: a timeout or dropped connection, a server
+   * error, or an answer that did not check out. The request may have reached Spotify, so it must not simply be sent again.
+   */
+  | { status: 'uncertain' };
+
+/** Errors that mean Spotify said no before doing anything (a rate limit, an expired session, a refusal): no playlist exists. */
+function refused(kind: SpotifyErrorKind): boolean {
+  return kind === 'unauthorised' || kind === 'forbidden' || kind === 'rate-limited';
+}
 
 /**
- * Creates the playlist, then adds the tracks 100 at a time. If adding stops part-way the playlist is left as it is and
+ * Creates the playlist, then adds the tracks 100 at a time. A create that fails without a clear refusal is `uncertain`
+ * (see PublishOutcome). If adding stops part-way the playlist is left as it is and
  * said to be partial, with its link, rather than deleted: the visitor can finish it or remove it in Spotify.
  */
 export async function publishPlaylist(api: SpotifyApi, input: { name: string; isPublic: boolean; uris: readonly string[] }, signal?: AbortSignal): Promise<PublishOutcome> {
@@ -154,7 +165,10 @@ export async function publishPlaylist(api: SpotifyApi, input: { name: string; is
   try {
     created = await createPlaylist(api, name, input.isPublic, signal);
   } catch (err) {
-    if (err instanceof SpotifyError) return { status: 'failed', reason: err.kind, ...(err.retryAfterMs === undefined ? {} : { retryAfterMs: err.retryAfterMs }) };
+    if (err instanceof SpotifyError) {
+      if (refused(err.kind)) return { status: 'failed', reason: err.kind, ...(err.retryAfterMs === undefined ? {} : { retryAfterMs: err.retryAfterMs }) };
+      return { status: 'uncertain' };
+    }
     throw err;
   }
   let added = 0;

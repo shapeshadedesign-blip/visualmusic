@@ -2,14 +2,22 @@
 export const SPOTIFY_AUTHORIZE_URL = 'https://accounts.spotify.com/authorize';
 export const SPOTIFY_TOKEN_URL = 'https://accounts.spotify.com/api/token';
 export const SPOTIFY_API = 'https://api.spotify.com/v1';
-/** What every login asks for: read-only, top artists and recently played. Playlist permission is a separate, later step (see SPOTIFY_PLAYLIST_SCOPES). */
+/** What every login asks for: read-only, top artists and recently played. Playlist permission is a separate, later step (see playlistScopes). */
 export const SPOTIFY_SCOPES = ['user-top-read', 'user-read-recently-played'] as const;
 
+export type Visibility = 'private' | 'public';
+
 /**
- * Asked for only when the visitor chooses to create a playlist, never at the first login: a second, separate consent.
- * Both, because the visitor picks public or private after the login, and each needs its own scope.
+ * Playlist permission is asked for only when the visitor chooses to create a playlist, never at the first login, and
+ * only for the kind they chose: a private playlist needs `playlist-modify-private`, a public one `playlist-modify-public`.
+ * `need` is what must have been granted; `ask` is what the login requests (a public request keeps the private scope too,
+ * since a fresh consent replaces the earlier one).
  */
-export const SPOTIFY_PLAYLIST_SCOPES = ['playlist-modify-private', 'playlist-modify-public'] as const;
+export function playlistScopes(v: Visibility): { need: readonly string[]; ask: readonly string[] } {
+  return v === 'public'
+    ? { need: ['playlist-modify-public'], ask: ['playlist-modify-private', 'playlist-modify-public'] }
+    : { need: ['playlist-modify-private'], ask: ['playlist-modify-private'] };
+}
 
 export interface SpotifyConfig {
   clientId: string;

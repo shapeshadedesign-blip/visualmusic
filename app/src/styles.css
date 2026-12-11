@@ -1064,3 +1064,44 @@ body.theme-mono .ramp-bar {
 .readout-notes:empty {
   display: none;
 }
+
+/* Playlist builder: the visibility group, the retry confirmation and the result panel */
+.builder-fieldset {
+  display: block;
+  margin: 4px 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.builder-fieldset legend {
+  padding: 0;
+  margin-bottom: 2px;
+}
+.builder-fieldset .builder-radio {
+  margin-left: 0;
+  margin-right: 12px;
+}
+.builder-stack {
+  flex-direction: column;
+  align-items: stretch;
+}
+.playlist-outcome {
+  flex: 0 0 auto;
+  margin-top: 8px;
+  padding: 8px 10px 10px;
+}
+.playlist-outcome h4 {
+  margin: 0 0 4px;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--dim);
+}
+.playlist-outcome .note.error {
+  color: var(--warn);
+}
+.playlist-outcome a.link-button {
+  display: inline-block;
+  color: var(--accent);
+  text-decoration: none;
+  margin-right: 6px;
+}

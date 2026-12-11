@@ -110,6 +110,17 @@ describe('cleanPlaylistName', () => {
     expect(cleanPlaylistName('é'.repeat(150))?.length).toBe(100);
     expect(cleanPlaylistName(' \n ')).toBeNull();
   });
+
+  it('removes zero-width and bidirectional control characters, which are invisible and can reorder text', () => {
+    const ranges: [number, number][] = [[0x200b, 0x200f], [0x202a, 0x202e], [0x2066, 0x2069]];
+    for (const [from, to] of ranges) {
+      for (let cp = from; cp <= to; cp++) expect(cleanPlaylistName(`a${String.fromCodePoint(cp)}b`)).toBe('ab');
+    }
+    expect(cleanPlaylistName('\u202eevil\u202c')).toBe('evil');
+    expect(cleanPlaylistName('\u200b\u200f\u2066')).toBeNull();
+    // Neighbours of the ranges are left alone.
+    expect(cleanPlaylistName('a\u2010b\u2065c')).toBe('a\u2010b\u2065c');
+  });
 });
 
 describe('batches', () => {
@@ -163,9 +174,50 @@ describe('publishPlaylist', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('reports a failure to create as failed, with the reason', async () => {
-    const { api } = client(() => new SpotifyError('forbidden', 'no'));
-    expect(await publishPlaylist(api, { name: 'Mix', isPublic: false, uris: many(2) })).toEqual({ status: 'failed', reason: 'forbidden' });
+  it('adds exactly 100 tracks in one call, and 101 in two', async () => {
+    const run = async (n: number) => {
+      const { api, calls } = client((url) => (url.endsWith('/me/playlists') ? { id: id(9), external_urls: { spotify: link } } : { snapshot_id: 's' }));
+      const out = await publishPlaylist(api, { name: 'Mix', isPublic: false, uris: many(n) });
+      return { out, sizes: calls.filter((c) => c.url.endsWith('/items')).map((c) => (c.init?.body as { uris: string[] }).uris.length) };
+    };
+    expect(await run(100)).toEqual({ out: { status: 'done', url: link, tracks: 100 }, sizes: [100] });
+    expect(await run(101)).toEqual({ out: { status: 'done', url: link, tracks: 101 }, sizes: [100, 1] });
+  });
+
+  it.each(['unauthorised', 'forbidden', 'rate-limited'] as const)('reports a %s answer to the create as a plain failure: nothing was made', async (kind) => {
+    const { api, calls } = client(() => new SpotifyError(kind, 'no', kind === 'rate-limited' ? 5000 : undefined));
+    const out = await publishPlaylist(api, { name: 'Mix', isPublic: false, uris: many(2) });
+    expect(out).toEqual({ status: 'failed', reason: kind, ...(kind === 'rate-limited' ? { retryAfterMs: 5000 } : {}) });
+    expect(calls).toHaveLength(1);
+  });
+
+  it.each([
+    ['a timeout or dropped connection', new SpotifyError('network', 'could not be reached')],
+    ['a server error', new SpotifyError('network', 'Spotify answered 503')],
+    ['an answer that was not JSON', new SpotifyError('bad-response', 'not JSON')],
+  ])('reports %s on the create as uncertain, and adds nothing', async (_, error) => {
+    const { api, calls } = client(() => error);
+    expect(await publishPlaylist(api, { name: 'Mix', isPublic: false, uris: many(2) })).toEqual({ status: 'uncertain' });
+    expect(calls).toHaveLength(1);
+  });
+
+  it.each([
+    ['not an object', 'nope'],
+    ['an id that is not a Spotify id', { id: 'short' }],
+    ['no id', {}],
+  ])('reports a 2xx create whose body is %s as uncertain', async (_, body) => {
+    const { api, calls } = client(() => body);
+    expect(await publishPlaylist(api, { name: 'Mix', isPublic: false, uris: many(2) })).toEqual({ status: 'uncertain' });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('reports a 401 while adding as partial and unauthorised, with the link and what went in', async () => {
+    let adds = 0;
+    const { api } = client((url) => {
+      if (url.endsWith('/me/playlists')) return { id: id(9), external_urls: { spotify: link } };
+      return ++adds === 2 ? new SpotifyError('unauthorised', 'refused') : {};
+    });
+    expect(await publishPlaylist(api, { name: 'Mix', isPublic: false, uris: many(250) })).toEqual({ status: 'partial', url: link, added: 100, of: 250, reason: 'unauthorised' });
   });
 
   it('reports a stop part-way as partial, with the link and the count that went in', async () => {

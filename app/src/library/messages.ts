@@ -73,7 +73,11 @@ export function loginStartMessage(reason: 'storage-blocked' | 'crypto'): Message
 
 export type LoadFailureReason = 'names-unavailable' | 'rate-limited' | 'unauthorised' | 'forbidden' | 'network' | 'bad-response' | 'empty' | 'signed-out';
 
-export type PlaylistFailureReason = LoadFailureReason | 'albums-unavailable' | 'nothing-found';
+export type PlaylistFailureReason = LoadFailureReason | 'albums-unavailable' | 'nothing-found' | 'cancelled';
+
+export const CANCELLED_MESSAGE: Message = { tone: 'info', text: 'Cancelled. Nothing was created.' };
+export const EMPTY_NAME_MESSAGE: Message = { tone: 'error', text: 'Give the playlist a name before creating it.' };
+export const UNCERTAIN_PLAYLIST_MESSAGE: Message = { tone: 'error', text: 'The playlist may have been created. Check Spotify before trying again.' };
 
 /** What went wrong while planning, finding tracks or creating a playlist. */
 export function playlistFailureMessage(reason: PlaylistFailureReason, retryAfterMs?: number): Message {
@@ -82,6 +86,8 @@ export function playlistFailureMessage(reason: PlaylistFailureReason, retryAfter
       return { tone: 'error', text: 'The album list could not be loaded, so no playlist can be planned. Check your connection and try again.' };
     case 'nothing-found':
       return { tone: 'info', text: 'No albums with a Spotify link were found for this selection. Try other genres or artists.' };
+    case 'cancelled':
+      return CANCELLED_MESSAGE;
     case 'forbidden':
       return { tone: 'error', text: 'Spotify did not allow this. Playlist permission may not have been given, or the app is still in development mode.' };
     default:

@@ -11,6 +11,8 @@ export interface AccountDeps {
   spotify: ConfigResult;
   /** A library loaded (or was replaced), or null when it was cleared. The app turns this into the library lens. */
   onLibrary(library: LoadedLibrary | null): void;
+  /** The login the page was opened for has been settled (signed in or not), before the library starts to load. */
+  onLoginSettled?(): void;
 }
 
 export interface AccountPanel {
@@ -151,7 +153,7 @@ export function createAccount(deps: AccountDeps): AccountPanel {
       if (boot.params.kind === 'none') return;
       set({ busy: 'Finishing the login', message: null });
       try {
-        const out = await deps.host.finishLogin(boot);
+        const out = await deps.host.finishLogin(boot).finally(() => deps.onLoginSettled?.());
         if (out.status === 'signed-in') {
           set({ signedIn: true });
           await loadSpotify();

@@ -266,7 +266,7 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
     applyLens(LIBRARY_LENS_ID);
   }
 
-  const account = synthetic ? null : createAccount({ host: library, spotify, onLibrary });
+  const account = synthetic ? null : createAccount({ host: library, spotify, onLibrary, onLoginSettled: () => builder?.setWaiting(false) });
   const builder = synthetic
     ? null
     : createPlaylistBuilder({
@@ -276,7 +276,13 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
         library: () => libraryWeights,
         beforeLogin: (nodes) => void saveSelection(browserSessionStorage(), nodes, Date.now()),
       });
-  if (builder) readoutExtra.append(builder.el);
+  if (builder) {
+    readoutExtra.append(builder.el);
+    // The result of a create has a panel of its own, so it stays in view if the selection is changed or cleared meanwhile.
+    left.append(builder.outcome);
+    // Back from Spotify: until the login is finished the panel must not offer to log in again.
+    if (callback.params.kind !== 'none') builder.setWaiting(true);
+  }
   const controls = createControlsPanel(graph, lenses, state, {
     onLens: applyLens,
     onLibraryOnly: (on) => {

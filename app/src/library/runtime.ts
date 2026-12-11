@@ -6,7 +6,7 @@ import { RateLimiter } from '../listen/rateLimiter';
 import { handleCallback, type BootCallback, type CallbackOutcome } from './auth/callback';
 import type { CryptoLike } from './auth/pkce';
 import { beginLogin, Session, type LoginStart } from './auth/session';
-import { SPOTIFY_PLAYLIST_SCOPES, type ConfigProblem, type ConfigResult } from './config';
+import { playlistScopes, type ConfigProblem, type ConfigResult, type Visibility } from './config';
 import type { LoadFailureReason } from './messages';
 import { buildMatchIndex, matchLibrary, rollupGenres, type GraphView, type MatchIndex } from './matcher';
 import { createPasteProvider, parsePastedList } from './paste';
@@ -50,7 +50,7 @@ export type PlanOutcome =
   | { status: 'ok'; rows: PlanRow[]; short: boolean; truncated: boolean }
   | { status: 'failed'; reason: 'albums-unavailable' | 'nothing-found' };
 
-export type TracksOutcome = ({ status: 'found' } & FoundTracks) | { status: 'failed'; reason: SpotifyErrorKind | 'signed-out'; retryAfterMs?: number };
+export type TracksOutcome = ({ status: 'found' } & FoundTracks) | { status: 'failed'; reason: SpotifyErrorKind | 'signed-out' | 'cancelled'; retryAfterMs?: number };
 
 /** Where a visitor stands for creating a playlist. */
 export type PlaylistAccess = 'signed-out' | 'needs-permission' | 'ready';
@@ -85,16 +85,15 @@ export interface RuntimeDeps {
 export class LibraryRuntime {
   private readonly session: Session | null;
   private readonly limiter: RateLimiter;
-  private readonly playlistLimiter: RateLimiter;
   private albums: Promise<AlbumData | null> | null = null;
   private index: MatchIndex | null = null;
   private indexFor: Labels | null = null;
 
   constructor(private readonly deps: RuntimeDeps) {
-    // A load makes about 7 calls; 20 a minute is far inside what Spotify allows an app and stops a stuck retry loop early.
-    this.limiter = new RateLimiter(20, 60_000, deps.now);
-    // One call per album, so a plan of 40 albums with its create and add calls needs about 45 in a minute.
-    this.playlistLimiter = new RateLimiter(60, 60_000, deps.now);
+    // One limiter for everything this page asks of Spotify, so a 429 cools down all of it. A library load makes about 7 calls
+    // and a playlist about 45 (one per album, then the create and add calls); 60 a minute covers both and still stops a
+    // stuck retry loop early.
+    this.limiter = new RateLimiter(60, 60_000, deps.now);
     this.session = deps.spotify.ok
       ? new Session({ fetch: deps.fetch, now: deps.now, config: { clientId: deps.spotify.config.clientId, redirectUri: deps.spotify.config.redirectUri } })
       : null;
@@ -104,13 +103,14 @@ export class LibraryRuntime {
     return this.session?.isSignedIn() ?? false;
   }
 
-  playlistAccess(): PlaylistAccess {
+  /** Whether this login may create a playlist of the given kind. Private is the default; public is a separate permission. */
+  playlistAccess(visibility: Visibility = 'private'): PlaylistAccess {
     if (this.session === null || !this.session.isSignedIn()) return 'signed-out';
-    return this.session.hasScopes(SPOTIFY_PLAYLIST_SCOPES) ? 'ready' : 'needs-permission';
+    return this.session.hasScopes(playlistScopes(visibility).need) ? 'ready' : 'needs-permission';
   }
 
-  /** `playlist` asks for permission to create playlists as well, which is a separate step the visitor chooses. */
-  async startLogin(opts: { playlist?: boolean } = {}): Promise<StartOutcome> {
+  /** `playlist` asks for permission to create playlists of that kind as well, which is a separate step the visitor chooses. */
+  async startLogin(opts: { playlist?: Visibility } = {}): Promise<StartOutcome> {
     const cfg = this.deps.spotify;
     if (!cfg.ok) return { status: 'unavailable', ...(cfg.reason === 'wrong-origin' ? { reason: cfg.reason, open: cfg.open } : { reason: cfg.reason }) } as StartOutcome;
     if (this.deps.crypto === null) return { status: 'failed', reason: 'crypto' };
@@ -120,7 +120,7 @@ export class LibraryRuntime {
       now: this.deps.now,
       navigate: this.deps.navigate,
       config: cfg.config,
-      ...(opts.playlist ? { scopes: [...cfg.config.scopes, ...SPOTIFY_PLAYLIST_SCOPES] } : {}),
+      ...(opts.playlist ? { scopes: [...cfg.config.scopes, ...playlistScopes(opts.playlist).ask] } : {}),
     });
   }
 
@@ -191,7 +191,7 @@ export class LibraryRuntime {
 
   private spotifyApi() {
     if (this.session === null) return null;
-    return { client: createSpotifyClient({ fetch: this.deps.fetch, session: this.session, limiter: this.playlistLimiter, now: this.deps.now }) };
+    return { client: createSpotifyClient({ fetch: this.deps.fetch, session: this.session, limiter: this.limiter, now: this.deps.now }) };
   }
 
   /** Asks Spotify for the opening tracks of each planned album. Reads the public catalogue; needs a login but not playlist permission. */
@@ -202,6 +202,8 @@ export class LibraryRuntime {
       const found = await findTracks(api, rows.map((r) => r.spotifyId), perAlbum, { ...(onProgress ? { onProgress } : {}), ...(signal ? { signal } : {}) });
       return { status: 'found', ...found };
     } catch (err) {
+      // A cancel surfaces as a network error from the lookups; say what it was.
+      if (signal?.aborted) return { status: 'failed', reason: 'cancelled' };
       if (err instanceof SpotifyError) {
         if (err.kind === 'unauthorised') this.session.clear();
         return { status: 'failed', reason: err.kind, ...(err.retryAfterMs === undefined ? {} : { retryAfterMs: err.retryAfterMs }) };
@@ -214,7 +216,7 @@ export class LibraryRuntime {
   async createPlaylist(input: { name: string; isPublic: boolean; uris: readonly string[] }, signal?: AbortSignal): Promise<PublishOutcome | { status: 'failed'; reason: 'signed-out' }> {
     const api = this.spotifyApi();
     if (api === null || !this.session?.isSignedIn()) return { status: 'failed', reason: 'signed-out' };
-    if (this.playlistAccess() !== 'ready') return { status: 'failed', reason: 'forbidden' };
+    if (this.playlistAccess(input.isPublic ? 'public' : 'private') !== 'ready') return { status: 'failed', reason: 'forbidden' };
     const out = await publishPlaylist(api, input, signal);
     if ((out.status === 'failed' || out.status === 'partial') && out.reason === 'unauthorised') this.session.clear();
     return out;

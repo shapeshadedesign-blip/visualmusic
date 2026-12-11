@@ -203,7 +203,7 @@ describe('playlists', () => {
   async function signedIn(scope: string | undefined) {
     const requests: { url: string; method: string }[] = [];
     const t = setup({ fetch: playlistFetch(scope, requests) });
-    await t.rt.startLogin({ playlist: true });
+    await t.rt.startLogin({ playlist: 'public' });
     const state = new URL(t.navigated[0] as string).searchParams.get('state') as string;
     await t.rt.finishLogin(boot(t.store, { kind: 'code', code: 'abc', state }));
     return { ...t, requests };
@@ -213,17 +213,39 @@ describe('playlists', () => {
     const plain = setup();
     await plain.rt.startLogin();
     expect(new URL(plain.navigated[0] as string).searchParams.get('scope')).toBe('user-top-read user-read-recently-played');
-    const more = setup();
-    await more.rt.startLogin({ playlist: true });
-    expect(new URL(more.navigated[0] as string).searchParams.get('scope')).toBe('user-top-read user-read-recently-played playlist-modify-private playlist-modify-public');
+    const priv = setup();
+    await priv.rt.startLogin({ playlist: 'private' });
+    expect(new URL(priv.navigated[0] as string).searchParams.get('scope')).toBe('user-top-read user-read-recently-played playlist-modify-private');
+    const pub = setup();
+    await pub.rt.startLogin({ playlist: 'public' });
+    expect(new URL(pub.navigated[0] as string).searchParams.get('scope')).toBe('user-top-read user-read-recently-played playlist-modify-private playlist-modify-public');
   });
 
   it('reports where the visitor stands: signed out, signed in without permission, or ready', async () => {
     expect(setup().rt.playlistAccess()).toBe('signed-out');
     expect((await signedIn(undefined)).rt.playlistAccess()).toBe('needs-permission');
     expect((await signedIn('user-top-read')).rt.playlistAccess()).toBe('needs-permission');
-    expect((await signedIn('user-top-read playlist-modify-private')).rt.playlistAccess()).toBe('needs-permission');
+    expect((await signedIn('user-top-read playlist-modify-public')).rt.playlistAccess()).toBe('needs-permission');
     expect((await signedIn('user-top-read playlist-modify-private playlist-modify-public')).rt.playlistAccess()).toBe('ready');
+  });
+
+  it('is satisfied by private permission alone for a private playlist, and asks again only for a public one', async () => {
+    const t = await signedIn('user-top-read playlist-modify-private');
+    expect(t.rt.playlistAccess()).toBe('ready');
+    expect(t.rt.playlistAccess('private')).toBe('ready');
+    expect(t.rt.playlistAccess('public')).toBe('needs-permission');
+    const before = t.requests.length;
+    expect(await t.rt.createPlaylist({ name: 'Mix', isPublic: true, uris: [track] })).toEqual({ status: 'failed', reason: 'forbidden' });
+    expect(t.requests).toHaveLength(before);
+    expect(await t.rt.createPlaylist({ name: 'Mix', isPublic: false, uris: [track] })).toMatchObject({ status: 'done' });
+  });
+
+  it('says cancelled, not a network error, when a lookup is cancelled', async () => {
+    const t = await signedIn('playlist-modify-private');
+    const ctl = new AbortController();
+    const row = { album: 0, title: 'x', year: null, spotifyId: aid, via: 0, reason: 'genre' as const, familiar: false };
+    ctl.abort();
+    expect(await t.rt.findTracks([row], 1, undefined, ctl.signal)).toEqual({ status: 'failed', reason: 'cancelled' });
   });
 
   it('will not create a playlist without permission, and sends nothing', async () => {
@@ -254,6 +276,41 @@ describe('playlists', () => {
       `POST /playlists/${pid}/items`,
     ]);
     expect(JSON.stringify([...t.store.data])).not.toContain('tok');
+  });
+
+  it('forgets the session when the add calls are refused, and still reports the playlist that exists', async () => {
+    const requests: { url: string; method: string }[] = [];
+    const base = playlistFetch('playlist-modify-private', requests);
+    const fetchFn = ((url: string, init?: RequestInit) => (url.endsWith('/items') ? Promise.resolve(json({}, 401)) : (base as unknown as (u: string, i?: RequestInit) => Promise<Response>)(url, init))) as unknown as typeof fetch;
+    const t = setup({ fetch: fetchFn });
+    await t.rt.startLogin({ playlist: 'private' });
+    await t.rt.finishLogin(boot(t.store, { kind: 'code', code: 'abc', state: new URL(t.navigated[0] as string).searchParams.get('state') as string }));
+    expect(t.rt.signedIn()).toBe(true);
+    const out = await t.rt.createPlaylist({ name: 'Mix', isPublic: false, uris: [track] });
+    expect(out).toMatchObject({ status: 'partial', added: 0, of: 1, reason: 'unauthorised' });
+    expect(t.rt.signedIn()).toBe(false);
+    expect(t.rt.playlistAccess()).toBe('signed-out');
+  });
+
+  it('reports a create that fails without a clear refusal as uncertain, keeping the session', async () => {
+    const requests: { url: string; method: string }[] = [];
+    const base = playlistFetch('playlist-modify-private', requests);
+    const fetchFn = ((url: string, init?: RequestInit) => (url.endsWith('/me/playlists') ? Promise.resolve(json({}, 503)) : (base as unknown as (u: string, i?: RequestInit) => Promise<Response>)(url, init))) as unknown as typeof fetch;
+    const t = setup({ fetch: fetchFn });
+    await t.rt.startLogin({ playlist: 'private' });
+    await t.rt.finishLogin(boot(t.store, { kind: 'code', code: 'abc', state: new URL(t.navigated[0] as string).searchParams.get('state') as string }));
+    expect(await t.rt.createPlaylist({ name: 'Mix', isPublic: false, uris: [track] })).toEqual({ status: 'uncertain' });
+    expect(t.rt.signedIn()).toBe(true);
+  });
+
+  it('shares one rate limiter between the library and the playlist calls', async () => {
+    const t = await signedIn('playlist-modify-private');
+    const rows = Array.from({ length: 25 }, () => ({ album: 0, title: 'x', year: null, spotifyId: aid, via: 0, reason: 'genre' as const, familiar: false }));
+    // Library calls and playlist calls draw on the same budget, so a long plan cannot run on top of a full library load.
+    expect((await t.rt.findTracks(rows, 1)).status).toBe('found');
+    const many = Array.from({ length: 80 }, () => rows[0] as (typeof rows)[number]);
+    const out = await t.rt.findTracks(many, 1);
+    expect(out).toMatchObject({ status: 'failed', reason: 'rate-limited' });
   });
 
   it('reports the albums as unavailable when the build gave it no album data to read', async () => {

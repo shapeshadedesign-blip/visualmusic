@@ -1,6 +1,7 @@
 import type { BootCallback, CallbackOutcome } from './auth/callback';
 import type { LibraryRuntime, LoadOutcome, PlanOutcome, PlanRequest, PlanRow, PlaylistAccess, RuntimeDeps, StartOutcome, TracksOutcome } from './runtime';
 import type { PublishOutcome } from './playlist/publish';
+import type { Visibility } from './config';
 
 /** sessionStorage, or null where even reading the property throws (some privacy modes). */
 export function browserSessionStorage(): Storage | null {
@@ -41,13 +42,13 @@ export class LibraryHost {
     return this.loaded?.signedIn() ?? false;
   }
 
-  async startLogin(opts: { playlist?: boolean } = {}): Promise<StartOutcome> {
+  async startLogin(opts: { playlist?: Visibility } = {}): Promise<StartOutcome> {
     return (await this.runtime()).startLogin(opts);
   }
 
   /** Where the visitor stands for creating a playlist, without loading anything: signed out until the runtime exists. */
-  playlistAccess(): PlaylistAccess {
-    return this.loaded?.playlistAccess() ?? 'signed-out';
+  playlistAccess(visibility: Visibility = 'private'): PlaylistAccess {
+    return this.loaded?.playlistAccess(visibility) ?? 'signed-out';
   }
 
   async planPlaylist(selection: readonly number[], req: PlanRequest, library: ArrayLike<number> | null): Promise<PlanOutcome> {
