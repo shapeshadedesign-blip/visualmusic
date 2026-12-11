@@ -1,6 +1,6 @@
 import type { Labels, LabelStore } from '../data/labels';
 import { RateLimiter } from '../listen/rateLimiter';
-import { handleCallback, type CallbackOutcome, type CallbackParams } from './auth/callback';
+import { handleCallback, type BootCallback, type CallbackOutcome } from './auth/callback';
 import type { CryptoLike } from './auth/pkce';
 import { beginLogin, Session, type LoginStart } from './auth/session';
 import type { ConfigProblem, ConfigResult } from './config';
@@ -66,17 +66,20 @@ export class LibraryRuntime {
     return beginLogin({ crypto: this.deps.crypto, store: this.deps.store, now: this.deps.now, navigate: this.deps.navigate, config: cfg.config });
   }
 
-  /** Finishes a login from the address the visitor came back to (already read and stripped at boot). */
-  finishLogin(params: CallbackParams): Promise<CallbackOutcome> {
+  /** Finishes a login from the callback boot read (the address is already stripped and the pending login already taken). */
+  finishLogin(boot: BootCallback): Promise<CallbackOutcome> {
     // Without login settings no code can be traded, but the address is still read, checked and spent the same way.
     const session = this.session ?? { exchangeCode: () => Promise.reject(new Error('Spotify login is not set up')) };
-    return handleCallback(params, { store: this.deps.store, session, now: this.deps.now });
+    return handleCallback(boot.params, boot.pending, { session });
   }
 
   async loadSpotify(): Promise<LoadOutcome> {
     if (this.session === null || !this.session.isSignedIn()) return { status: 'failed', reason: 'signed-out' };
     const provider = createSpotifyProvider({ fetch: this.deps.fetch, session: this.session, limiter: this.limiter, now: this.deps.now });
-    return this.load(provider, false);
+    const out = await this.load(provider, false);
+    // Spotify ended the session (a refused token, or no way to renew it): forget the tokens too, so nothing is left in memory and signedIn() agrees with the panel.
+    if (out.status === 'failed' && out.reason === 'unauthorised') this.session.clear();
+    return out;
   }
 
   async loadPasted(text: string): Promise<LoadOutcome> {

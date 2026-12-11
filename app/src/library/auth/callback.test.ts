@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { handleCallback, PENDING_KEY, PENDING_TTL_MS, readCallback, savePending, stripCallbackParams, takeCallback, takePending, type CodeExchanger } from './callback';
+import { handleCallback, NO_CALLBACK, PENDING_KEY, PENDING_TTL_MS, readCallback, savePending, stripCallbackParams, takeCallback, takePending, type CodeExchanger } from './callback';
 
 function memoryStore(initial?: Record<string, string>) {
   const data = new Map(Object.entries(initial ?? {}));
@@ -68,26 +68,53 @@ describe('stripCallbackParams', () => {
 });
 
 describe('takeCallback', () => {
-  it('reads the callback and rewrites the address without it, keeping history state', () => {
+  const pending = { state: 'good-state', verifier: 'v'.repeat(64), startedAt: 1000 };
+  const recorder = (state: unknown = null) => {
     const calls: unknown[][] = [];
-    const history = { state: { n: 1 }, replaceState: (...a: unknown[]) => void calls.push(a) };
-    const r = takeCallback({ pathname: '/', search: '?code=abc&state=def&debug', hash: '' }, history);
-    expect(r).toEqual({ kind: 'code', code: 'abc', state: 'def' });
-    expect(calls).toEqual([[{ n: 1 }, '', '/?debug=']]);
+    return { calls, history: { state, replaceState: (...a: unknown[]) => void calls.push(a) } };
+  };
+
+  it('reads the callback, rewrites the address without it (keeping history state) and takes the pending login', () => {
+    const store = memoryStore();
+    savePending(store, pending);
+    const r = recorder({ n: 1 });
+    const boot = takeCallback({ pathname: '/', search: '?code=abc&state=def&debug', hash: '' }, r.history, store, 2000);
+    expect(boot).toEqual({ params: { kind: 'code', code: 'abc', state: 'def' }, pending: { status: 'ok', pending } });
+    expect(r.calls).toEqual([[{ n: 1 }, '', '/?debug=']]);
+    expect(store.data.has(PENDING_KEY)).toBe(false);
   });
 
-  it('strips parameters even when they are tampered with, so they never linger', () => {
-    const calls: unknown[][] = [];
-    const history = { state: null, replaceState: (...a: unknown[]) => void calls.push(a) };
-    expect(takeCallback({ pathname: '/', search: '?code=a&code=b&state=s', hash: '' }, history)).toEqual({ kind: 'invalid' });
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.[2]).toBe('/');
+  it('strips and spends everything even when the parameters are tampered with', () => {
+    const store = memoryStore();
+    savePending(store, pending);
+    const r = recorder();
+    expect(takeCallback({ pathname: '/', search: '?code=a&code=b&state=s', hash: '' }, r.history, store, 2000).params).toEqual({ kind: 'invalid' });
+    expect(r.calls).toHaveLength(1);
+    expect(r.calls[0]?.[2]).toBe('/');
+    expect(store.data.has(PENDING_KEY)).toBe(false);
   });
 
-  it('leaves the address alone when there is no callback', () => {
-    const calls: unknown[][] = [];
-    takeCallback({ pathname: '/', search: '?debug', hash: '' }, { state: null, replaceState: (...a: unknown[]) => void calls.push(a) });
-    expect(calls).toHaveLength(0);
+  it('spends the pending login on an error callback too', () => {
+    const store = memoryStore();
+    savePending(store, pending);
+    takeCallback({ pathname: '/', search: '?error=access_denied', hash: '' }, recorder().history, store, 2000);
+    expect(store.data.has(PENDING_KEY)).toBe(false);
+  });
+
+  it('leaves the address and storage alone when there is no callback', () => {
+    const store = memoryStore();
+    savePending(store, pending);
+    const r = recorder();
+    expect(takeCallback({ pathname: '/', search: '?debug', hash: '' }, r.history, store, 2000)).toBe(NO_CALLBACK);
+    expect(r.calls).toHaveLength(0);
+    expect(store.data.has(PENDING_KEY)).toBe(true);
+  });
+
+  it('reports blocked storage and an expired login at boot', () => {
+    expect(takeCallback({ pathname: '/', search: '?code=a&state=s', hash: '' }, recorder().history, blocked, 1).pending).toEqual({ status: 'blocked' });
+    const store = memoryStore();
+    savePending(store, pending);
+    expect(takeCallback({ pathname: '/', search: '?code=a&state=s', hash: '' }, recorder().history, store, 1000 + PENDING_TTL_MS + 1).pending).toEqual({ status: 'expired' });
   });
 });
 
@@ -140,81 +167,74 @@ describe('handleCallback', () => {
         return opts.fail ? Promise.reject(Object.assign(new Error('refused'), { kind: 'invalid-grant' })) : Promise.resolve();
       },
     };
-    return { store, session, exchanged, deps: { store, session, now: () => 2000 } };
+    // What boot does: take the pending login before anything else.
+    const run = (params: Parameters<typeof handleCallback>[0], now = 2000) => handleCallback(params, takePending(store, now), { session });
+    return { store, exchanged, run, session };
   }
 
   it('does nothing when there is no callback', async () => {
     const t = setup();
-    expect(await handleCallback({ kind: 'none' }, t.deps)).toEqual({ status: 'none' });
-    expect(t.store.data.has(PENDING_KEY)).toBe(true);
+    expect(await handleCallback({ kind: 'none' }, { status: 'missing' }, { session: t.session })).toEqual({ status: 'none' });
   });
 
-  it('trades the code and verifier for tokens when state matches, and spends the pending login', async () => {
+  it('trades the code and verifier for tokens when state matches', async () => {
     const t = setup();
-    expect(await handleCallback({ kind: 'code', code: 'c', state: 'good-state' }, t.deps)).toEqual({ status: 'signed-in' });
+    expect(await t.run({ kind: 'code', code: 'c', state: 'good-state' })).toEqual({ status: 'signed-in' });
     expect(t.exchanged).toEqual([['c', start.verifier]]);
     expect(t.store.data.has(PENDING_KEY)).toBe(false);
   });
 
   it('refuses a state mismatch without contacting the provider', async () => {
     const t = setup();
-    expect(await handleCallback({ kind: 'code', code: 'c', state: 'other-state' }, t.deps)).toEqual({ status: 'failed', reason: 'state-mismatch' });
+    expect(await t.run({ kind: 'code', code: 'c', state: 'other-state' })).toEqual({ status: 'failed', reason: 'state-mismatch' });
     expect(t.exchanged).toHaveLength(0);
-    expect(t.store.data.has(PENDING_KEY)).toBe(false);
   });
 
   it('treats a state of a different length, or a prefix of the right one, as a mismatch', async () => {
     for (const state of ['good', 'good-state-and-more', '']) {
-      const t = setup();
-      expect(await handleCallback({ kind: 'code', code: 'c', state }, t.deps)).toEqual({ status: 'failed', reason: 'state-mismatch' });
+      expect(await setup().run({ kind: 'code', code: 'c', state })).toEqual({ status: 'failed', reason: 'state-mismatch' });
     }
   });
 
   it('reports access_denied as a cancelled login, not a failure', async () => {
     const t = setup();
-    expect(await handleCallback({ kind: 'error', error: 'access_denied', description: null }, t.deps)).toEqual({ status: 'denied' });
+    expect(await t.run({ kind: 'error', error: 'access_denied', description: null })).toEqual({ status: 'denied' });
     expect(t.exchanged).toHaveLength(0);
-    expect(t.store.data.has(PENDING_KEY)).toBe(false);
   });
 
   it('reports other provider errors with their code', async () => {
-    const t = setup();
-    expect(await handleCallback({ kind: 'error', error: 'server_error', description: null }, t.deps)).toEqual({ status: 'failed', reason: 'provider-error', detail: 'server_error' });
+    expect(await setup().run({ kind: 'error', error: 'server_error', description: null })).toEqual({ status: 'failed', reason: 'provider-error', detail: 'server_error' });
   });
 
-  it('rejects tampered parameters and still spends the pending login', async () => {
-    const t = setup();
-    expect(await handleCallback({ kind: 'invalid' }, t.deps)).toEqual({ status: 'failed', reason: 'tampered' });
-    expect(t.store.data.has(PENDING_KEY)).toBe(false);
+  it('rejects tampered parameters', async () => {
+    expect(await setup().run({ kind: 'invalid' })).toEqual({ status: 'failed', reason: 'tampered' });
   });
 
   it('fails when no login was started in this tab, for example a callback link opened elsewhere', async () => {
     const t = setup();
     t.store.data.clear();
-    expect(await handleCallback({ kind: 'code', code: 'c', state: 'good-state' }, t.deps)).toEqual({ status: 'failed', reason: 'no-pending' });
+    expect(await t.run({ kind: 'code', code: 'c', state: 'good-state' })).toEqual({ status: 'failed', reason: 'no-pending' });
   });
 
   it('fails when the login took too long', async () => {
-    const t = setup();
-    const late = { ...t.deps, now: () => 1000 + PENDING_TTL_MS + 5 };
-    expect(await handleCallback({ kind: 'code', code: 'c', state: 'good-state' }, late)).toEqual({ status: 'failed', reason: 'expired' });
+    expect(await setup().run({ kind: 'code', code: 'c', state: 'good-state' }, 1000 + PENDING_TTL_MS + 5)).toEqual({ status: 'failed', reason: 'expired' });
   });
 
   it('says so when storage is blocked, instead of guessing', async () => {
     const session: CodeExchanger = { exchangeCode: () => Promise.resolve() };
-    expect(await handleCallback({ kind: 'code', code: 'c', state: 's' }, { store: blocked, session, now: () => 1 })).toEqual({ status: 'failed', reason: 'storage-blocked' });
-    expect(await handleCallback({ kind: 'code', code: 'c', state: 's' }, { store: null, session, now: () => 1 })).toEqual({ status: 'failed', reason: 'storage-blocked' });
+    const cb = { kind: 'code' as const, code: 'c', state: 's' };
+    expect(await handleCallback(cb, takePending(blocked, 1), { session })).toEqual({ status: 'failed', reason: 'storage-blocked' });
+    expect(await handleCallback(cb, takePending(null, 1), { session })).toEqual({ status: 'failed', reason: 'storage-blocked' });
   });
 
   it('reports a refused code exchange, with the reason kind and no tokens', async () => {
-    const t = setup({ fail: true });
-    expect(await handleCallback({ kind: 'code', code: 'c', state: 'good-state' }, t.deps)).toEqual({ status: 'failed', reason: 'exchange-failed', detail: 'invalid-grant' });
+    expect(await setup({ fail: true }).run({ kind: 'code', code: 'c', state: 'good-state' })).toEqual({ status: 'failed', reason: 'exchange-failed', detail: 'invalid-grant' });
   });
 
-  it('cannot be replayed: the same callback fails the second time', async () => {
+  it('cannot be replayed: taking the pending login a second time finds nothing', async () => {
     const t = setup();
     const cb = { kind: 'code' as const, code: 'c', state: 'good-state' };
-    expect((await handleCallback(cb, t.deps)).status).toBe('signed-in');
-    expect(await handleCallback(cb, t.deps)).toEqual({ status: 'failed', reason: 'no-pending' });
+    expect((await t.run(cb)).status).toBe('signed-in');
+    expect(await t.run(cb)).toEqual({ status: 'failed', reason: 'no-pending' });
   });
 });

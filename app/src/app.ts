@@ -6,7 +6,7 @@ import type { RawBundle } from './data/types';
 import { KIND_ARTIST, KIND_GENRE, NODE_FLAG_ISLAND } from './data/types';
 import { LensRegistry, familyLens } from './lenses/lens';
 import { LIBRARY_LENS_ID, makeLibraryLens } from './lenses/library';
-import type { CallbackParams } from './library/auth/callback';
+import { NO_CALLBACK, type BootCallback } from './library/auth/callback';
 import { resolveSpotifyConfig } from './library/config';
 import { browserSessionStorage, LibraryHost } from './library/host';
 import type { LoadedLibrary } from './library/runtime';
@@ -61,7 +61,7 @@ async function loadData(params: Params, progress: (m: string) => void): Promise<
   return generateStress(manifest, params.stress);
 }
 
-export async function startApp(root: HTMLElement, params: Params, callback: CallbackParams = { kind: 'none' }): Promise<void> {
+export async function startApp(root: HTMLElement, params: Params, callback: BootCallback = NO_CALLBACK): Promise<void> {
   const b = boot(root);
   let raw: RawBundle;
   try {
@@ -82,7 +82,7 @@ export async function startApp(root: HTMLElement, params: Params, callback: Call
   }
 }
 
-function mount(root: HTMLElement, graph: Graph, params: Params, callback: CallbackParams): void {
+function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCallback): void {
   const synthetic = params.stress !== null;
   const stage = h('div', { class: 'stage' });
   root.appendChild(stage);

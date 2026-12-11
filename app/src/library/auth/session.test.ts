@@ -150,6 +150,63 @@ describe('Session: expiry and refresh', () => {
   });
 });
 
+describe('Session: clear during a request', () => {
+  /** A token endpoint whose replies are released by hand. */
+  function gated() {
+    const gates: ((r: Response) => void)[] = [];
+    const calls: string[] = [];
+    const fetchFn = ((_u: string, init: RequestInit) => {
+      calls.push(String(init.body));
+      return new Promise<Response>((resolve) => gates.push(resolve));
+    }) as unknown as typeof fetch;
+    const clock = { t: 1_000_000 };
+    return { session: new Session({ fetch: fetchFn, now: () => clock.t, config }), gates, calls, clock };
+  }
+
+  it('clear during refresh stays signed out, for the caller and for everyone sharing the refresh', async () => {
+    const g = gated();
+    const first = g.session.exchangeCode('c', 'v'.repeat(64));
+    (g.gates[0] as (r: Response) => void)(json(tokens('a1')));
+    await first;
+    g.clock.t += 3600_000;
+    const a = g.session.getAccessToken();
+    const b = g.session.getAccessToken();
+    const settled = Promise.allSettled([a, b]);
+    g.session.clear();
+    (g.gates[1] as (r: Response) => void)(json(tokens('a2')));
+    const results = await settled;
+    expect(results.map((r) => r.status)).toEqual(['rejected', 'rejected']);
+    expect(g.session.isSignedIn()).toBe(false);
+    await expect(g.session.getAccessToken()).rejects.toMatchObject({ kind: 'signed-out' });
+    expect(g.calls).toHaveLength(2);
+  });
+
+  it('a login that finishes after clear() does not sign the visitor in', async () => {
+    const g = gated();
+    const pending = g.session.exchangeCode('c', 'v'.repeat(64));
+    g.session.clear();
+    (g.gates[0] as (r: Response) => void)(json(tokens('a1')));
+    await expect(pending).rejects.toMatchObject({ kind: 'signed-out' });
+    expect(g.session.isSignedIn()).toBe(false);
+  });
+
+  it('a session that is signed in again after a clear is not affected by an older refresh', async () => {
+    const g = gated();
+    const first = g.session.exchangeCode('c', 'v'.repeat(64));
+    (g.gates[0] as (r: Response) => void)(json(tokens('a1')));
+    await first;
+    g.clock.t += 3600_000;
+    const stale = g.session.getAccessToken().catch(() => 'dropped');
+    g.session.clear();
+    const second = g.session.exchangeCode('c2', 'v'.repeat(64));
+    (g.gates[2] as (r: Response) => void)(json(tokens('b1')));
+    await second;
+    (g.gates[1] as (r: Response) => void)(json(tokens('stale')));
+    expect(await stale).toBe('dropped');
+    expect(await g.session.getAccessToken()).toBe('b1');
+  });
+});
+
 describe('beginLogin', () => {
   const real = globalThis.crypto as unknown as CryptoLike;
   function memoryStore() {

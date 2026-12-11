@@ -34,7 +34,8 @@ export const GENRE_ALIASES: Readonly<Record<string, string>> = {
 /** The folded form of a genre name: folded text without a trailing "music" ("rock music" and "Rock" are one genre), then aliases applied. */
 export function normaliseGenre(raw: string): string {
   const folded = foldText(raw).replace(/ music$/, '');
-  return GENRE_ALIASES[folded] ?? folded;
+  // Own keys only: inherited names such as "constructor" or "__proto__" are genres a person could type, not aliases.
+  return Object.hasOwn(GENRE_ALIASES, folded) ? (GENRE_ALIASES[folded] as string) : folded;
 }
 
 /** Genre nodes by normalised name. A name held by more than one genre maps to all of them, so callers can tell it is ambiguous. */

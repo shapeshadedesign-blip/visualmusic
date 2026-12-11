@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Labels, LabelState } from '../data/labels';
-import { PENDING_KEY } from './auth/callback';
+import { PENDING_KEY, takePending, type BootCallback, type CallbackParams } from './auth/callback';
 import type { CryptoLike } from './auth/pkce';
 import { resolveSpotifyConfig } from './config';
 import long from './fixtures/spotify-top-long.json';
@@ -24,6 +24,8 @@ function memoryStore() {
   const data = new Map<string, string>();
   return { data, getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) };
 }
+/** What main.ts does at boot: read the callback and take the pending login from storage straight away. */
+const boot = (store: ReturnType<typeof memoryStore>, params: CallbackParams): BootCallback => ({ params, pending: takePending(store, 1_000_000) });
 const json = (b: unknown, status = 200): Response => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
 
 function setup(over: Partial<RuntimeDeps> = {}, state: LabelState = { status: 'ready', labels }) {
@@ -89,7 +91,7 @@ describe('Spotify login and load', () => {
     const t = setup();
     await t.rt.startLogin();
     const state = new URL(t.navigated[0] as string).searchParams.get('state') as string;
-    expect(await t.rt.finishLogin({ kind: 'code', code: 'abc', state })).toEqual({ status: 'signed-in' });
+    expect(await t.rt.finishLogin(boot(t.store, { kind: 'code', code: 'abc', state }))).toEqual({ status: 'signed-in' });
     expect(t.rt.signedIn()).toBe(true);
     const out = await t.rt.loadSpotify();
     expect(out.status).toBe('loaded');
@@ -104,7 +106,7 @@ describe('Spotify login and load', () => {
   it('refuses a callback whose state does not match, and stays signed out', async () => {
     const t = setup();
     await t.rt.startLogin();
-    expect(await t.rt.finishLogin({ kind: 'code', code: 'abc', state: 'someone-elses-state' })).toEqual({ status: 'failed', reason: 'state-mismatch' });
+    expect(await t.rt.finishLogin(boot(t.store, { kind: 'code', code: 'abc', state: 'someone-elses-state' }))).toEqual({ status: 'failed', reason: 'state-mismatch' });
     expect(t.rt.signedIn()).toBe(false);
     expect(t.requests.some((r) => r.includes('/api/token'))).toBe(false);
   });
@@ -117,7 +119,7 @@ describe('Spotify login and load', () => {
     const t = setup();
     await t.rt.startLogin();
     const state = new URL(t.navigated[0] as string).searchParams.get('state') as string;
-    await t.rt.finishLogin({ kind: 'code', code: 'abc', state });
+    await t.rt.finishLogin(boot(t.store, { kind: 'code', code: 'abc', state }));
     t.rt.logout();
     expect(t.rt.signedIn()).toBe(false);
     expect(await t.rt.loadSpotify()).toEqual({ status: 'failed', reason: 'signed-out' });
@@ -133,9 +135,38 @@ describe('Spotify login and load', () => {
   it('still reads and rejects a callback when the build has no login settings', async () => {
     const none = resolveSpotifyConfig({}, { origin: 'http://127.0.0.1:5173', protocol: 'http:', hostname: '127.0.0.1', port: '5173' }, '/');
     const t = setup({ spotify: none });
-    expect(await t.rt.finishLogin({ kind: 'error', error: 'access_denied', description: null })).toEqual({ status: 'denied' });
-    expect(await t.rt.finishLogin({ kind: 'invalid' })).toEqual({ status: 'failed', reason: 'tampered' });
-    expect(await t.rt.finishLogin({ kind: 'code', code: 'c', state: 's' })).toEqual({ status: 'failed', reason: 'no-pending' });
+    expect(await t.rt.finishLogin(boot(t.store, { kind: 'error', error: 'access_denied', description: null }))).toEqual({ status: 'denied' });
+    expect(await t.rt.finishLogin(boot(t.store, { kind: 'invalid' }))).toEqual({ status: 'failed', reason: 'tampered' });
+    expect(await t.rt.finishLogin(boot(t.store, { kind: 'code', code: 'c', state: 's' }))).toEqual({ status: 'failed', reason: 'no-pending' });
+  });
+
+  it('forgets the tokens when Spotify ends the session, so signedIn() agrees with the panel', async () => {
+    const t = setup();
+    await t.rt.startLogin();
+    const state = new URL(t.navigated[0] as string).searchParams.get('state') as string;
+    const refused = ((url: string) => (url.includes('/api/token') ? Promise.resolve(json({ access_token: 'tok', token_type: 'Bearer', expires_in: 3600, refresh_token: 'rt' })) : Promise.resolve(new Response('', { status: 401 })))) as unknown as typeof fetch;
+    const rt = new LibraryRuntime({ ...t.deps, fetch: refused });
+    await rt.startLogin();
+    const s2 = new URL(t.navigated[1] as string).searchParams.get('state') as string;
+    expect(state).not.toBe(s2);
+    await rt.finishLogin(boot(t.store, { kind: 'code', code: 'abc', state: s2 }));
+    expect(rt.signedIn()).toBe(true);
+    expect(await rt.loadSpotify()).toMatchObject({ status: 'failed', reason: 'unauthorised' });
+    expect(rt.signedIn()).toBe(false);
+    expect(await rt.loadSpotify()).toEqual({ status: 'failed', reason: 'signed-out' });
+  });
+
+  it('stays signed in after a failure that does not end the session', async () => {
+    const t = setup();
+    await t.rt.startLogin();
+    const state = new URL(t.navigated[0] as string).searchParams.get('state') as string;
+    const down = ((url: string) => (url.includes('/api/token') ? Promise.resolve(json({ access_token: 'tok', token_type: 'Bearer', expires_in: 3600, refresh_token: 'rt' })) : Promise.resolve(new Response('', { status: 500 })))) as unknown as typeof fetch;
+    const rt = new LibraryRuntime({ ...t.deps, fetch: down });
+    await rt.startLogin();
+    await rt.finishLogin(boot(t.store, { kind: 'code', code: 'abc', state: new URL(t.navigated[1] as string).searchParams.get('state') as string }));
+    expect(state).toBeTruthy();
+    expect(await rt.loadSpotify()).toMatchObject({ status: 'failed', reason: 'network' });
+    expect(rt.signedIn()).toBe(true);
   });
 
   it('passes a rate limit from Spotify through with the wait', async () => {
@@ -147,7 +178,7 @@ describe('Spotify login and load', () => {
     await rt.startLogin();
     const s2 = new URL(t.navigated[1] as string).searchParams.get('state') as string;
     expect(state).not.toBe(s2);
-    await rt.finishLogin({ kind: 'code', code: 'abc', state: s2 });
+    await rt.finishLogin(boot(t.store, { kind: 'code', code: 'abc', state: s2 }));
     expect(await rt.loadSpotify()).toEqual({ status: 'failed', reason: 'rate-limited', retryAfterMs: 12_000 });
   });
 });

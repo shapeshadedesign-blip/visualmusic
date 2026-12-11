@@ -217,6 +217,16 @@ describe('genre names and aliases', () => {
     expect(findGenre(g, '')).toBeNull();
   });
 
+  it.each(['constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__', 'isPrototypeOf'])('does not read "%s" as an alias, an inherited member of the table', (word) => {
+    expect(normaliseGenre(word)).toBe(word.toLowerCase().replace(/_/g, ' ').trim());
+    expect(typeof normaliseGenre(word)).toBe('string');
+    expect(findGenre(buildGenreIndex(labels, KIND), word)).toBeNull();
+  });
+
+  it('still reads a real alias', () => {
+    expect(normaliseGenre('dnb')).toBe('drum and bass');
+  });
+
   it('does not index artists as genres', () => {
     expect(findGenre(buildGenreIndex(labels, KIND), 'Radiohead')).toBeNull();
   });

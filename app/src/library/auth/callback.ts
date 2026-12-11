@@ -56,14 +56,26 @@ export interface HistoryLike {
   replaceState(data: unknown, unused: string, url?: string | URL | null): void;
 }
 
+/** What boot found: the callback parameters and, when there are any, the pending login they answer (already removed from storage). */
+export interface BootCallback {
+  params: CallbackParams;
+  pending: PendingRead;
+}
+
+export const NO_CALLBACK: BootCallback = { params: { kind: 'none' }, pending: { status: 'missing' } };
+
 /**
- * Called first at boot. Reads the callback and removes the parameters from the address bar and history straight
- * away, so a code cannot be copied from the URL, bookmarked or sent in a Referer header.
+ * Called first at boot, synchronously. Reads the callback, removes the parameters from the address bar and history, and
+ * takes the pending login out of storage, all before any await. So a code cannot be copied from the URL, bookmarked or
+ * sent in a Referer header, and the verifier is gone from storage even if the map never loads (stress mode, a failed
+ * bundle). With no callback in the address nothing is touched; an abandoned login (the visitor pressed Back) is left
+ * to its ten-minute limit and the end of the tab.
  */
-export function takeCallback(loc: LocationLike, history: HistoryLike): CallbackParams {
+export function takeCallback(loc: LocationLike, history: HistoryLike, store: PendingStore | null, now: number): BootCallback {
   const params = readCallback(loc.search);
-  if (params.kind !== 'none') history.replaceState(history.state, '', stripCallbackParams(loc.pathname, loc.search, loc.hash));
-  return params;
+  if (params.kind === 'none') return NO_CALLBACK;
+  history.replaceState(history.state, '', stripCallbackParams(loc.pathname, loc.search, loc.hash));
+  return { params, pending: takePending(store, now) };
 }
 
 /* ---------- the verifier and state that cross the redirect ---------- */
@@ -137,16 +149,15 @@ export interface CodeExchanger {
 }
 
 export interface CallbackDeps {
-  store: PendingStore | null;
   session: CodeExchanger;
-  now: () => number;
 }
 
-/** Finishes a login: checks `state` against the stored one, then trades the code and verifier for tokens. */
-export async function handleCallback(params: CallbackParams, deps: CallbackDeps): Promise<CallbackOutcome> {
+/**
+ * Finishes a login: checks `state` against the pending login taken at boot, then trades the code and verifier for tokens.
+ * The pending login was spent when it was taken, so a callback can be used once.
+ */
+export async function handleCallback(params: CallbackParams, read: PendingRead, deps: CallbackDeps): Promise<CallbackOutcome> {
   if (params.kind === 'none') return { status: 'none' };
-  // Whatever the outcome, the pending login is spent.
-  const read = takePending(deps.store, deps.now());
   if (params.kind === 'invalid') return { status: 'failed', reason: 'tampered' };
   if (params.kind === 'error') {
     return params.error === 'access_denied' ? { status: 'denied' } : { status: 'failed', reason: 'provider-error', detail: params.error };

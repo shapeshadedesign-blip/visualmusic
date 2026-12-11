@@ -56,6 +56,8 @@ function parseTokens(body: unknown, now: number, keepRefresh: string | null): To
 export class Session {
   private tokens: Tokens | null = null;
   private inflight: Promise<void> | null = null;
+  /** Bumped by every clear(). A request that started before a clear must not hand its tokens to a session the visitor ended. */
+  private generation = 0;
   private readonly listeners = new Set<() => void>();
 
   constructor(private readonly deps: SessionDeps) {}
@@ -70,6 +72,7 @@ export class Session {
 
   /** Trades the one-time code and the verifier for tokens. */
   async exchangeCode(code: string, verifier: string): Promise<void> {
+    const generation = this.generation;
     const body = await this.post({
       grant_type: 'authorization_code',
       code,
@@ -77,6 +80,7 @@ export class Session {
       client_id: this.deps.config.clientId,
       code_verifier: verifier,
     });
+    if (generation !== this.generation) throw new AuthError('signed-out', 'The session was ended while the login finished');
     this.tokens = parseTokens(body, this.deps.now(), null);
     this.emit();
   }
@@ -102,6 +106,7 @@ export class Session {
 
   /** Drops the tokens. The provider has no revoke call for this flow, so the visitor removes access on the provider's side. */
   clear(): void {
+    this.generation++;
     if (this.tokens === null) return;
     this.tokens = null;
     this.emit();
@@ -114,6 +119,7 @@ export class Session {
       this.clear();
       throw new AuthError('invalid-grant', 'The session ended and there is no refresh token');
     }
+    const generation = this.generation;
     let body: unknown;
     try {
       body = await this.post({ grant_type: 'refresh_token', refresh_token: current.refreshToken, client_id: this.deps.config.clientId });
@@ -122,6 +128,8 @@ export class Session {
       if (err instanceof AuthError && err.kind === 'invalid-grant') this.clear();
       throw err;
     }
+    // Logged out while the request was out: drop the answer, so the session stays ended.
+    if (generation !== this.generation) throw new AuthError('signed-out', 'The session was ended during a refresh');
     this.tokens = parseTokens(body, this.deps.now(), current.refreshToken);
   }
 

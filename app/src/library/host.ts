@@ -1,4 +1,4 @@
-import type { CallbackOutcome, CallbackParams } from './auth/callback';
+import type { BootCallback, CallbackOutcome } from './auth/callback';
 import type { LibraryRuntime, LoadOutcome, RuntimeDeps, StartOutcome } from './runtime';
 
 /** sessionStorage, or null where even reading the property throws (some privacy modes). */
@@ -44,8 +44,8 @@ export class LibraryHost {
     return (await this.runtime()).startLogin();
   }
 
-  async finishLogin(params: CallbackParams): Promise<CallbackOutcome> {
-    return (await this.runtime()).finishLogin(params);
+  async finishLogin(boot: BootCallback): Promise<CallbackOutcome> {
+    return (await this.runtime()).finishLogin(boot);
   }
 
   async loadSpotify(): Promise<LoadOutcome> {

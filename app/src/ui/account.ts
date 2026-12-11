@@ -1,4 +1,4 @@
-import type { CallbackParams } from '../library/auth/callback';
+import type { BootCallback } from '../library/auth/callback';
 import type { ConfigResult } from '../library/config';
 import type { LibraryHost } from '../library/host';
 import { callbackMessage, configMessage, coverageDetails, coverageText, loadFailureMessage, loginStartMessage, type Message } from '../library/messages';
@@ -17,7 +17,7 @@ export interface AccountPanel {
   /** A section for the Controls panel. */
   el: HTMLElement;
   /** Finishes a login the page was opened for, after boot has read and stripped the address. */
-  handleCallback(params: CallbackParams): Promise<void>;
+  handleCallback(boot: BootCallback): Promise<void>;
 }
 
 interface View {
@@ -147,11 +147,11 @@ export function createAccount(deps: AccountDeps): AccountPanel {
   render();
   return {
     el: root,
-    async handleCallback(params) {
-      if (params.kind === 'none') return;
+    async handleCallback(boot) {
+      if (boot.params.kind === 'none') return;
       set({ busy: 'Finishing the login', message: null });
       try {
-        const out = await deps.host.finishLogin(params);
+        const out = await deps.host.finishLogin(boot);
         if (out.status === 'signed-in') {
           set({ signedIn: true });
           await loadSpotify();
