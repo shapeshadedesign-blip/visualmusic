@@ -111,7 +111,8 @@ describe('FlingDriver', () => {
     const a = rig();
     const fa = new FlingDriver();
     fa.start('rotate', 0, 2);
-    fa.step(2, a);
+    // Long enough for it to come to rest whatever the friction is.
+    fa.step(8, a);
     expect(a.log.yaw).toBeCloseTo(2 / FRICTION, 2);
   });
 

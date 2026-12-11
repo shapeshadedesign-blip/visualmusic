@@ -7,7 +7,7 @@
 /** Fastest a fling may start (ndc per second when panning, radians per second when turning). */
 const MAX_SPEED = 7;
 /** How fast it slows: the speed falls to 1/e in 1/FRICTION seconds. */
-export const FRICTION = 3.4;
+export const FRICTION = 2.4;
 /** Below this speed a fling has come to rest. */
 const REST_SPEED = 0.03;
 /** A drag that paused this long before the release does not fling. */
