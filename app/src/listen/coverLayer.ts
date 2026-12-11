@@ -23,6 +23,20 @@ export interface Point {
 }
 
 export const COVER_SIZE = 44;
+
+export interface Box {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/** True when the middle of a cover at top-left (x, y) lies under one of the boxes (the interface panels). Pure. */
+export function underPanel(x: number, y: number, boxes: readonly Box[], size = COVER_SIZE): boolean {
+  const cx = x + size / 2;
+  const cy = y + size / 2;
+  return boxes.some((b) => cx >= b.x0 && cx <= b.x1 && cy >= b.y0 && cy <= b.y1);
+}
 const GAP = 4;
 const MIN_GAP_MS = 110;
 const RING_DIRECTIONS: [number, number][] = [[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]];
@@ -100,14 +114,14 @@ export class CoverLayer {
     parent: HTMLElement,
     private readonly project: (node: number, out: { x: number; y: number }) => boolean,
     private readonly onOpen: (album: number, owner: number | null) => void,
+    /** Where the interface panels are, in page coordinates; a cover that would sit under one is not shown. */
+    private readonly avoid: () => readonly Box[] = () => [],
   ) {
     this.el = h('div', { class: 'covers' });
     this.lines = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     this.lines.setAttribute('class', 'cover-tethers');
     this.lines.setAttribute('aria-hidden', 'true');
-    // Under the interface panels, which come later in the page.
-    const ui = parent.querySelector(':scope > .ui');
-    parent.insertBefore(this.el, ui);
+    parent.append(this.el);
   }
 
   set(items: readonly CoverItem[]): void {
@@ -183,9 +197,12 @@ export class CoverLayer {
     // A ring is round one node: the artist's. Its covers hide together when that node cannot be seen.
     const centre = points[0];
     const spots = ring && centre ? (centre.visible ? ringCovers(centre.x, centre.y, this.items.length, width, height) : points.map(() => null)) : placeCovers(points, width, height);
+    const panels = this.avoid();
+    const origin = panels.length > 0 ? this.el.getBoundingClientRect() : null;
     spots.forEach((s, i) => {
       const b = this.buttons[i] as HTMLButtonElement;
       const line = this.tethers[i] as SVGLineElement;
+      if (s !== null && origin !== null && underPanel(s.x + origin.left, s.y + origin.top, panels)) s = null;
       if (s === null) {
         b.hidden = true;
         line.setAttribute('visibility', 'hidden');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COVER_SIZE, placeCovers, ringCovers, type Point } from './coverLayer';
+import { COVER_SIZE, placeCovers, ringCovers, underPanel, type Point } from './coverLayer';
 
 const at = (x: number, y: number, visible = true): Point => ({ x, y, visible });
 const overlap = (a: { x: number; y: number }, b: { x: number; y: number }): boolean => Math.abs(a.x - b.x) < COVER_SIZE && Math.abs(a.y - b.y) < COVER_SIZE;
@@ -81,5 +81,20 @@ describe('ringCovers', () => {
 
   it('gives nothing for no covers', () => {
     expect(ringCovers(10, 10, 0, 800, 600)).toEqual([]);
+  });
+});
+
+describe('underPanel', () => {
+  const panel = [{ x0: 20, y0: 70, x1: 360, y1: 600 }];
+  it('is true when the middle of the cover is inside a panel', () => {
+    expect(underPanel(30, 80, panel)).toBe(true);
+  });
+  it('is false for a cover clear of every panel, or only touching an edge', () => {
+    expect(underPanel(400, 80, panel)).toBe(false);
+    expect(underPanel(-10, 10, panel)).toBe(false);
+    expect(underPanel(0, 40, panel)).toBe(false);
+  });
+  it('is false when there are no panels', () => {
+    expect(underPanel(30, 80, [])).toBe(false);
   });
 });

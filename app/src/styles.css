@@ -126,6 +126,7 @@ input {
 .ui {
   position: absolute;
   inset: 0;
+  z-index: 1;
   pointer-events: none;
 }
 .ui > * {
@@ -1207,6 +1208,8 @@ body.theme-mono .ramp-bar {
 .covers {
   position: absolute;
   inset: 0;
+  /* Always under the interface panels, whatever order the two were added to the page in. */
+  z-index: 0;
   overflow: hidden;
   pointer-events: none;
 }

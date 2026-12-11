@@ -19,6 +19,8 @@ export interface HostDeps {
   project(node: number, out: { x: number; y: number }): boolean;
   /** Calls `fn` whenever the map view moves. */
   onView(fn: () => void): void;
+  /** Rectangles of the interface panels in page coordinates; covers are kept out from under them. */
+  avoid?(): readonly { x0: number; y0: number; x1: number; y1: number }[];
   /** The album data does not fit this bundle (or is unusable): listening is switched off for the session. */
   onUnavailable(): void;
 }

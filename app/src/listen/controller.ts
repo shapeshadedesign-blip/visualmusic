@@ -31,6 +31,8 @@ export interface ListenDeps {
   project(node: number, out: { x: number; y: number }): boolean;
   /** Calls `fn` whenever the map view moves. */
   onView(fn: () => void): void;
+  /** Rectangles of the interface panels in page coordinates; covers are kept out from under them. */
+  avoid?(): readonly { x0: number; y0: number; x1: number; y1: number }[];
 }
 
 export interface ListenController {
@@ -63,7 +65,7 @@ class Controller implements ListenController {
 
   constructor(private readonly deps: ListenDeps, private readonly data: AlbumData) {
     // A cover opens the album in the dock and leaves the selection alone, so the genre's covers stay in view.
-    this.covers = new CoverLayer(deps.overlay, deps.project, (album, owner) => this.openAlbum(album, owner, false));
+    this.covers = new CoverLayer(deps.overlay, deps.project, (album, owner) => this.openAlbum(album, owner, false), () => deps.avoid?.() ?? []);
     deps.onView(() => this.covers.invalidate());
     const apple = new AppleResolver({
       fetch: window.fetch.bind(window),

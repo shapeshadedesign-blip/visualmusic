@@ -147,6 +147,7 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
       familyColour,
       onPickArtist: (i) => reveal(i),
       overlay: stage,
+      avoid: () => panelRects.get(),
       project: (i, out) => scene.project(i, out),
       onView: (fn) => void viewListeners.push(fn),
       onLayout: () => {
