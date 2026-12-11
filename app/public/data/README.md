@@ -252,3 +252,45 @@ Tidal id 36.6%, YouTube id 4.7%; with no platform id at all 17.2%.
 5,426 albums have no Apple id but a barcode (a runtime lookup by UPC can find one).
 
 <!-- albums:end -->
+
+<!-- origins:begin -->
+## Genre origins (where a genre began)
+
+`origins.json` gives a place of origin for a subset of the genres, so the app can put a genre at a point on a
+globe. Origins come from Wikidata (CC0): the English label and the coordinate (P625) of the place in P740
+(location of formation) or, when a genre has none, P495 (country of origin). Written by
+`cd spike && uv run python -m pipeline.origins` (read-only SPARQL SELECTs against query.wikidata.org, batched by
+genre id, at most 5 in parallel; responses are cached in `spike/cache/wikidata/`, so a rerun is quick). Rerunning
+`pipeline.webexport` rewrites this whole README, so rerun this step afterwards to restore this section.
+
+| File | Bytes | Gzip bytes |
+|---|---|---|
+| origins.json | 50,579 | 16,370 |
+
+### Which bundle it belongs to
+
+Entries are keyed by bundle node index, so they are only valid for the bundle they were built from.
+`bundle.sha256` holds the checksums of `nodes.bin` and `labels.json`, and `bundle.counts` the node, genre and
+artist counts. If they differ from `manifest.json`, the origins are stale: do not use them, rebuild.
+
+### Format
+
+One compact JSON object (`format` "music-visual-origins", `formatVersion` 1, plus `attribution`):
+
+- `places`: unique English place labels, in order of first use.
+- `genres`: five parallel arrays, one entry per genre that has an origin. `nodes` are bundle node indices
+  (ascending, unique, all below the genre count); `lat` and `lon` are degrees rounded to 3 decimals; `place` is an
+  index into `places`; `via` is 0 for location of formation (P740) or 1 for country of origin (P495).
+
+### Rules and limits
+
+- A genre is included only when its Wikidata id is the stable id (`genre:wd:Q...`) and the place has an English
+  label and a valid coordinate (latitude -90 to 90, longitude -180 to 180, finite). Other places are skipped and
+  the run prints how many rows were skipped and why.
+- P740 beats P495. With several places for the same property, the one with the lowest Wikidata item number wins,
+  so a rerun gives the same answer.
+- Coverage in this build: 2,217 of 6,649 genres. Only 8 of them have a location of formation; the other 2,209 have
+  a country of origin only, so many genres share one point (for example the centre used for "United States").
+  The remaining 4,432 genres have no origin: Wikidata holds neither property for them, or no usable coordinate.
+
+<!-- origins:end -->

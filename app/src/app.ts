@@ -1,4 +1,5 @@
 import { loadBundle, loadManifest } from './data/load';
+import { loadOrigins } from './data/origins';
 import { buildGraph, neighboursOf, type Graph } from './data/graph';
 import { canAdd, MAX_SELECTION, SELECTION_EDGE_CAP, toggleNode } from './data/selection';
 import { fetchLabels, LabelStore } from './data/labels';
@@ -92,7 +93,7 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
 
   const names = new LabelStore(() => (synthetic ? Promise.resolve(syntheticLabels(graph.nodes, graph.manifest)) : fetchLabels(BASE)));
   const palette = familyPalette(graph.manifest.families);
-  const state: ControlsState = { lens: familyLens.id, quality: 'auto' as Quality, bloom: true, mono: false, showIsland: false, edgeOn: new Array<boolean>(8).fill(true), libraryOnly: false, view: 'globe' };
+  const state: ControlsState = { lens: familyLens.id, quality: 'auto' as Quality, bloom: true, mono: false, showIsland: false, edgeOn: new Array<boolean>(8).fill(true), libraryOnly: false, view: 'flat' };
   const lenses = new LensRegistry();
   /** The selected nodes in the order chosen. One for a plain click; shift-click adds or removes. */
   let selection: number[] = [];
@@ -293,6 +294,19 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
     // Back from Spotify: until the login is finished the panel must not offer to log in again.
     if (callback.params.kind !== 'none') builder.setWaiting(true);
   }
+  const ORIGINS_NOTE = 'Genres sit where they began; those with no known origin are in the south Pacific, and artists are round their genre.';
+  const MAP_LAYOUT_NOTE = 'The place genres began could not be loaded, so the globe shows the map layout.';
+  let originsLoaded: Promise<void> | null = null;
+  /** Fetches origins.json once, on the first wish for the globe. A failure leaves the globe with the map layout. */
+  function ensureOrigins(): Promise<void> {
+    originsLoaded ??= synthetic
+      ? Promise.resolve()
+      : loadOrigins(BASE, graph.manifest).then((r) => {
+          if (r.ok) scene.setOrigins(r.origins);
+          else console.warn(`[visual-music] The globe shows the map layout: genre origins are not used (${r.reason}).`);
+        });
+    return originsLoaded;
+  }
   const controls = createControlsPanel(graph, lenses, state, {
     onLens: applyLens,
     onLibraryOnly: (on) => {
@@ -303,8 +317,20 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
     },
     onView: (view) => {
       state.view = view;
-      scene.setViewMode(view);
-      labelLayer.invalidate();
+      if (view === 'flat') {
+        scene.setViewMode('flat');
+        controls.setViewNote('');
+        labelLayer.invalidate();
+        return;
+      }
+      // The globe shows where genres began, which is in a file that is fetched the first time it is wanted.
+      controls.setViewNote('Placing genres where they began');
+      void ensureOrigins().then(() => {
+        if (state.view !== 'globe') return;
+        scene.setViewMode('globe');
+        controls.setViewNote(scene.hasOrigins ? ORIGINS_NOTE : MAP_LAYOUT_NOTE);
+        labelLayer.invalidate();
+      });
     },
     onQuality: (q) => scene.setQuality((state.quality = q)),
     onBloom: (on) => scene.setBloom((state.bloom = on)),

@@ -58,6 +58,8 @@ function edgeSwatch(type: number): SVGElement {
 export interface ControlsPanel {
   el: HTMLElement;
   setLegend(lens: Lens, g: Graph): void;
+  /** A line under the View choice that says what the globe is showing (or what went wrong); empty clears it. */
+  setViewNote(text: string): void;
 }
 
 /**
@@ -81,10 +83,12 @@ export function createControlsPanel(g: Graph, lenses: LensRegistry, state: Contr
   renderLenses();
   lenses.onChange(renderLenses);
 
+  const viewNote = h('p', { class: 'note', role: 'status', hidden: true });
   const viewSec = section(
     'View',
-    segmented('Map view', [{ id: 'globe', label: 'Globe' }, { id: 'flat', label: 'Flat' }], state.view, (id) => hd.onView(id === 'flat' ? 'flat' : 'globe')),
-    h('p', { class: 'note', text: 'Drag to turn the globe, scroll to zoom. Shift-drag or right-drag to tilt and spin.' }),
+    segmented('Map view', [{ id: 'flat', label: 'Flat' }, { id: 'globe', label: 'Globe' }], state.view, (id) => hd.onView(id === 'flat' ? 'flat' : 'globe')),
+    h('p', { class: 'note', text: window.matchMedia('(pointer: coarse)').matches ? 'Pinch to zoom. Flat: drag to pan. Globe: drag to turn it.' : 'Scroll to zoom. Flat: drag to pan. Globe: drag to turn it. Shift-drag or right-drag to tilt and spin.' }),
+    viewNote,
   );
 
   const qualitySec = section(
@@ -108,8 +112,10 @@ export function createControlsPanel(g: Graph, lenses: LensRegistry, state: Contr
   const about = h('button', { type: 'button', class: 'link-button', text: 'About and data' });
   about.addEventListener('click', hd.onAbout);
 
-  const collapse = h('button', { type: 'button', class: 'collapse', 'aria-expanded': 'true', 'aria-label': 'Hide controls', text: 'Controls' });
-  const body = h('div', { class: 'panel-body' }, lensSec, account, viewSec, qualitySec, layers, edgesSec, h('div', { class: 'panel-foot' }, about));
+  // On a phone the controls start folded into one button, so the map is not hidden behind them.
+  const folded = window.matchMedia('(max-width: 640px)').matches;
+  const collapse = h('button', { type: 'button', class: 'collapse', 'aria-expanded': String(!folded), 'aria-label': folded ? 'Show controls' : 'Hide controls', text: 'Controls' });
+  const body = h('div', { class: 'panel-body', hidden: folded }, lensSec, account, viewSec, qualitySec, layers, edgesSec, h('div', { class: 'panel-foot' }, about));
   collapse.addEventListener('click', () => {
     const open = collapse.getAttribute('aria-expanded') !== 'true';
     collapse.setAttribute('aria-expanded', String(open));
@@ -120,6 +126,10 @@ export function createControlsPanel(g: Graph, lenses: LensRegistry, state: Contr
 
   return {
     el,
+    setViewNote(text) {
+      viewNote.textContent = text;
+      viewNote.hidden = text === '';
+    },
     setLegend(lens, graph) {
       legend.replaceChildren();
       const entries = lens.legend(graph);

@@ -851,6 +851,103 @@ body.theme-mono .ramp-bar {
   }
 }
 
+/* Phones: the panels give way to the map. Controls start folded into one button, the selection and the listen dock
+   become a sheet above the time bar, and the time bar is one short row. Touch targets are larger. */
+@media (max-width: 640px) {
+  :root {
+    --inset: 10px;
+    --gap: 8px;
+  }
+  .bracket,
+  .debug,
+  .readout-line,
+  .undated,
+  .scrubber .caption {
+    display: none;
+  }
+  .brand {
+    width: auto;
+    right: var(--inset);
+  }
+  .brand h1 {
+    margin: 0 0 6px;
+    line-height: 30px;
+  }
+  .controls .panel-head {
+    padding: 0 10px;
+  }
+  .controls {
+    width: auto;
+    max-height: none;
+    overflow: visible;
+  }
+  .controls:has(.collapse[aria-expanded='true']) {
+    left: var(--inset);
+    z-index: 5;
+    max-height: calc(100vh - 2 * var(--inset) - 84px);
+    max-height: calc(100dvh - 2 * var(--inset) - 84px);
+    overflow-y: auto;
+    background: var(--ground);
+  }
+  .collapse {
+    min-height: 30px;
+  }
+  .left-column {
+    top: auto;
+    right: var(--inset);
+    bottom: 80px;
+    width: auto;
+    /* Short enough that the selected node, at the middle of the screen, stays above it. */
+    max-height: 34vh;
+    max-height: 34dvh;
+  }
+  .readout {
+    min-height: 0;
+  }
+  .dock {
+    max-height: 100%;
+  }
+  .scrubber {
+    width: calc(100vw - 2 * var(--inset));
+    grid-template-columns: auto 1fr auto;
+    gap: 8px;
+    padding: 6px 8px 8px;
+  }
+  .play {
+    width: 46px;
+    min-height: 36px;
+  }
+  .hist {
+    height: 20px;
+  }
+  .year-box {
+    grid-column: auto;
+    grid-auto-flow: row;
+    min-width: 0;
+    justify-content: end;
+    align-items: center;
+  }
+  .year-out {
+    font-size: 15px;
+  }
+}
+
+@media (pointer: coarse) {
+  .search-input,
+  select,
+  input[type='text'],
+  input[type='search'] {
+    font-size: 16px;
+  }
+  .segmented button,
+  .link-button,
+  .add-button,
+  .icon-button,
+  .panel-head button {
+    min-height: 36px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

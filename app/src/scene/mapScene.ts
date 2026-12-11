@@ -9,7 +9,9 @@ import { fillColours, type Lens } from '../lenses/lens';
 import { Bloom } from './bloom';
 import { NodeTextures } from './dataTextures';
 import { createGlobeBody } from './globeBody';
+import { fromLatLon, layoutEarth } from './earth';
 import { facing, flatPositions, layoutGlobe, type GlobeLayout } from './globe';
+import type { Origins } from '../data/origins';
 import { markSelection, selectionEdges } from '../data/selection';
 import { createBaseEdges, SelectionEdges } from './edges';
 import { initialGovernor, pixelRatioFor, postSettings, renderScale, stepGovernor, type GovernorState, type Quality } from './governor';
@@ -27,6 +29,8 @@ const FIT_MARGIN = 1.5;
 const GLOBE_FIT_MARGIN = 1.6;
 const FRONT = new Vector3(0, 0, 1);
 const NORTH = new Vector3(0, 1, 0);
+/** Where the Earth globe first looks: the Atlantic, with the Americas and Europe both in view. */
+const EARTH_HOME = new Vector3(...fromLatLon(28, -35));
 /** Node count of the real bundle; larger graphs get proportionally dimmer nodes. */
 const REFERENCE_NODES = 35000;
 const COLOUR_FADE_SECONDS = 0.7;
@@ -79,8 +83,12 @@ export class MapScene {
   private readonly flatRig: CameraRig;
   private readonly globeRig: GlobeRig;
   private current: ViewRig;
-  private mode: ViewMode = 'globe';
-  private readonly layout: GlobeLayout;
+  private mode: ViewMode = 'flat';
+  /** The globe's layout: where genres began once the origins are known, else the flat layout wrapped round the sphere. */
+  private layout: GlobeLayout;
+  /** The direction the globe returns to: the front of the wrapped layout, or the Atlantic once genres are on Earth. */
+  private home = FRONT;
+  private readonly wrapped: GlobeLayout;
   private readonly flatPos: Float32Array;
   private readonly body: Mesh;
   private bloom: Bloom | null = null;
@@ -118,6 +126,10 @@ export class MapScene {
   private cssH = 1;
   private fitDistance = 3000;
   private reduced = false;
+  /** True until the visitor first moves the view: a change of window size (or turning a phone) then re-frames the map. */
+  private fitPending = true;
+  /** False while the constructor runs: the first framing must not reach the labels, which do not exist yet. */
+  private constructed = false;
   private readonly tmpV = new Vector3();
   private readonly tmpDir = new Vector3();
   private readonly stopPointer: () => void;
@@ -161,7 +173,7 @@ export class MapScene {
     const pickMesh = createPickMesh(s, pickUniforms, graph.count);
     this.picker = new Picker(pickMesh, pickUniforms);
     this.selEdges = new SelectionEdges(s, graph);
-    this.layout = layoutGlobe(graph);
+    this.wrapped = this.layout = layoutGlobe(graph);
     this.flatPos = flatPositions(graph, Z_SCALE);
     this.body = createGlobeBody(this.layout.bodyRadius, s.uMono);
     s.uBodyR.value = this.layout.bodyRadius;
@@ -169,16 +181,23 @@ export class MapScene {
 
     this.flatRig = new CameraRig(this.camera, { minDistance: 90, maxDistance: 9000, maxTilt: 1.05, maxYaw: 0.9 });
     this.globeRig = new GlobeRig(this.camera, this.layout.radius, { minDistance: 90, maxDistance: 4000, maxTilt: 1.35 }, 2000);
-    this.current = this.globeRig;
+    this.current = this.flatRig;
     const changed = (): void => {
+      if (!this.constructed) return;
       this.invalidate(true);
       this.events.onView?.();
     };
-    this.applyMode('globe');
+    this.applyMode('flat');
     // Set after the first framing, which must not reach the labels before they exist.
     this.flatRig.onChange = changed;
     this.globeRig.onChange = changed;
-    this.stopPointer = attachPointerControls(this.renderer.domElement, this.rig, {
+    // The pointer drives whichever rig is current, so switching the view needs no new listeners.
+    const drive = {
+      pan: (a: { x: number; y: number }, b: { x: number; y: number }): void => this.current.pan(a, b),
+      zoomAt: (f: number, x: number, y: number): void => this.current.zoomAt(f, x, y),
+      rotate: (t: number, y: number): void => this.current.rotate(t, y),
+    };
+    this.stopPointer = attachPointerControls(this.renderer.domElement, drive, {
       onHover: (x, y) => {
         this.hoverX = x;
         this.hoverY = y;
@@ -194,13 +213,18 @@ export class MapScene {
         this.queuePick(0);
       },
     });
-    this.renderer.domElement.addEventListener('pointerdown', () => (this.dragging = true));
+    this.renderer.domElement.addEventListener('pointerdown', () => {
+      this.dragging = true;
+      this.fitPending = false;
+    });
+    this.renderer.domElement.addEventListener('wheel', () => (this.fitPending = false), { passive: true });
     window.addEventListener('pointerup', this.onPointerUp);
     document.addEventListener('visibilitychange', this.onVisibility);
     new ResizeObserver(() => this.resize()).observe(host);
     this.watchPixelRatio();
     this.resize();
     if (events.onStats) this.statTimer = window.setInterval(() => this.reportStats(), 500);
+    this.constructed = true;
   }
 
   /** Moving the window to a screen with another pixel density changes devicePixelRatio without a resize event. */
@@ -250,9 +274,26 @@ export class MapScene {
     this.applyMode(mode);
   }
 
-  private applyMode(mode: ViewMode): void {
-    this.mode = mode;
-    const src = mode === 'globe' ? this.layout.positions : this.flatPos;
+  /**
+   * Puts genres on the globe where they began (null goes back to the flat layout wrapped round it). The change shows
+   * at once if the globe is up, and the camera stays where it is.
+   */
+  setOrigins(origins: Origins | null): void {
+    this.layout = origins ? layoutEarth(this.graph, origins, this.wrapped) : this.wrapped;
+    this.home = origins ? EARTH_HOME : FRONT;
+    if (this.mode === 'globe') {
+      this.writePositions();
+      this.invalidate(true);
+    }
+  }
+
+  /** True when the globe shows where genres began. */
+  get hasOrigins(): boolean {
+    return this.layout !== this.wrapped;
+  }
+
+  private writePositions(): void {
+    const src = this.mode === 'globe' ? this.layout.positions : this.flatPos;
     const data = this.textures.pos.image.data as Float32Array;
     for (let i = 0; i < this.graph.count; i++) {
       data[4 * i] = src[3 * i] as number;
@@ -260,6 +301,11 @@ export class MapScene {
       data[4 * i + 2] = src[3 * i + 2] as number;
     }
     this.textures.pos.needsUpdate = true;
+  }
+
+  private applyMode(mode: ViewMode): void {
+    this.mode = mode;
+    this.writePositions();
     this.shared.uGlobe.value = mode === 'globe' ? 1 : 0;
     this.body.visible = mode === 'globe';
     this.current = mode === 'globe' ? this.globeRig : this.flatRig;
@@ -279,7 +325,9 @@ export class MapScene {
     const t = Math.tan((FOV * Math.PI) / 360);
     if (this.mode === 'globe') {
       const half = Math.atan(t * Math.min(1, aspect));
-      return this.layout.outerRadius / Math.sin(half / GLOBE_FIT_MARGIN) - this.layout.radius;
+      // On a tall, narrow screen (a phone) the panels leave the width free, so the globe may fill more of it.
+      const margin = aspect < 1 ? 1.2 : GLOBE_FIT_MARGIN;
+      return this.layout.outerRadius / Math.sin(half / margin) - this.layout.radius;
     }
     const b = includeIsland ? this.graph.all : this.graph.cloud;
     return Math.max((b.maxY - b.minY) / 2 / t, (b.maxX - b.minX) / 2 / (t * aspect)) * FIT_MARGIN;
@@ -290,7 +338,7 @@ export class MapScene {
     this.fitDistance = this.framingDistance(includeIsland);
     if (this.mode === 'globe') {
       this.globeRig.limits.maxDistance = this.fitDistance * 1.7;
-      this.globeRig.setView(FRONT, this.fitDistance, 0.22, NORTH);
+      this.globeRig.setView(this.home, this.fitDistance, 0.22, NORTH);
       return;
     }
     const b = includeIsland ? this.graph.all : this.graph.cloud;
@@ -305,7 +353,7 @@ export class MapScene {
     if (this.mode === 'globe') {
       const far = includeIsland ? this.layout.islandDir : null;
       if (far) this.globeRig.flyTo(this.tmpDir.set(far[0], far[1], far[2]), this.fitDistance * 0.7, 0.3);
-      else this.globeRig.flyTo(FRONT, this.fitDistance, 0.22);
+      else this.globeRig.flyTo(this.home, this.fitDistance, 0.22);
       return;
     }
     const b = includeIsland ? this.graph.all : this.graph.cloud;
@@ -465,6 +513,7 @@ export class MapScene {
     this.picker.setView(this.baseRatio, bw, bh);
     if (this.bloom) this.bloom.setSize(bw, bh);
     this.applyScale(this.scale);
+    if (this.fitPending) this.fitHome(this.shared.uHideIsland.value < 0.5);
     this.invalidate(true);
   }
 
