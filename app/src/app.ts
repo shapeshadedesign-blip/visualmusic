@@ -1,6 +1,6 @@
 import { loadBundle, loadManifest } from './data/load';
 import { buildGraph, neighboursOf, type Graph } from './data/graph';
-import { toggleNode } from './data/selection';
+import { canAdd, MAX_SELECTION, SELECTION_EDGE_CAP, toggleNode } from './data/selection';
 import { fetchLabels, LabelStore } from './data/labels';
 import { generateStress, syntheticLabels } from './data/stress';
 import type { RawBundle } from './data/types';
@@ -94,6 +94,8 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
   const lenses = new LensRegistry();
   /** The selected nodes in the order chosen. One for a plain click; shift-click adds or removes. */
   let selection: number[] = [];
+  /** The Add to selection button is pressed: a click or tap on the map adds a node instead of replacing the selection. */
+  let adding = false;
   let hovered = -1;
 
   const hud = createHud();
@@ -105,7 +107,7 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
       labelLayer.invalidate();
     },
     onClick: (i, additive) => {
-      if (additive) {
+      if (additive || adding) {
         if (i >= 0) toggle(i);
       } else select(i >= 0 ? i : null);
     },
@@ -144,37 +146,70 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
     },
     !synthetic,
   );
-  const readout = new Readout(graph, (i) => names.name(i), familyColour, () => select(null), listen.slot);
+  const readout = new Readout(graph, (i) => names.name(i), familyColour, () => select(null), listen.slot, () => {
+    adding = !adding;
+    refreshAdding();
+  });
   left.append(readout.el);
+
+  const FULL_NOTE = `Selection is full (${MAX_SELECTION}). Remove a node to add another.`;
+
+  function refreshAdding(): void {
+    readout.setAdding(adding, selection.length >= MAX_SELECTION);
+  }
+
+  /** The notes under the selection: edges left out, and (when `full`) why the last node was not added. */
+  function refreshNotes(full = false): void {
+    const notes: string[] = [];
+    if (full) notes.push(FULL_NOTE);
+    if (scene.edgesTruncated) notes.push(`Too many edges to draw, so only the first ${SELECTION_EDGE_CAP.toLocaleString('en-GB')} are shown.`);
+    readout.setNotes(notes);
+  }
 
   function setSelection(next: number[]): void {
     selection = next;
+    if (next.length === 0) adding = false;
     scene.setSelectionSet(next);
     if (next.length > 1) readout.showSet(next, (node) => toggle(node));
     else readout.show(next[0] ?? null);
     // Albums and the listen dock belong to one node, so they follow a single selection only.
     listen.select(next.length === 1 ? (next[0] as number) : null);
+    refreshAdding();
+    refreshNotes();
     labelLayer.invalidate();
   }
 
   function select(i: number | null): void {
+    // A plain choice starts a new selection, so adding is switched off.
+    adding = false;
     setSelection(i === null ? [] : [i]);
   }
 
-  /** Adds the node to the selection, or takes it out if it is already in. */
+  /** Adds the node to the selection, or takes it out if it is already in. A full selection takes no more and says so. */
   function toggle(i: number): void {
+    if (!canAdd(selection, i)) {
+      refreshNotes(true);
+      return;
+    }
     setSelection(toggleNode(selection, i));
   }
 
+  /** Adds the node (nothing happens if it is already in), as Shift+Enter in search does. */
+  function add(i: number): void {
+    if (selection.includes(i)) return;
+    toggle(i);
+  }
+
   /** Selects a node the visitor chose by name or through an album: reveals it past the era cut-off and the unconnected-genre switch, then flies to it. */
-  function reveal(i: number): void {
+  function reveal(i: number, additive = false): void {
     if (((graph.nodes.flags[i] as number) & NODE_FLAG_ISLAND) !== 0 && !state.showIsland) {
       state.showIsland = true;
       scene.setHideIsland(false);
       (document.getElementById('t-island') as HTMLInputElement).checked = true;
     }
     if ((graph.effT[i] as number) > scrubber.cutoffT) scrubber.setT(1);
-    select(i);
+    if (additive) add(i);
+    else select(i);
     scene.flyToNode(i, graph.nodes.kind[i] === KIND_GENRE ? undefined : scene.homeDistance * 0.12);
   }
 
@@ -256,8 +291,8 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
 
   const search = new Search(names, {
     describe: (i) => `${graph.nodes.kind[i] === KIND_ARTIST ? 'Artist' : 'Genre'}, ${graph.manifest.families[graph.nodes.family[i] as number]?.name ?? ''}`,
-    onPick: (i) => {
-      reveal(i);
+    onPick: (i, additive) => {
+      reveal(i, additive);
     },
   });
   hud.brand.append(search.el);

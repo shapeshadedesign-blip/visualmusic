@@ -72,6 +72,7 @@ export class MapScene {
   private lens: Lens | null = null;
   private colourMix = 1;
   private selection: readonly number[] = [];
+  private truncated = false;
   private tagged: number[] = [];
   private dimT = 0;
   private hoverX = 0;
@@ -298,11 +299,6 @@ export class MapScene {
     this.invalidate();
   }
 
-  /** Highlights a node, its neighbours and its edges, and dims the rest. null clears the selection. */
-  setSelection(node: number | null): void {
-    this.setSelectionSet(node === null ? [] : [node]);
-  }
-
   /**
    * Highlights a set of nodes with their neighbours and edges, and dims the rest. Nodes linked to two or more
    * members are drawn stronger than those linked to one. An empty list clears the selection.
@@ -315,9 +311,16 @@ export class MapScene {
       this.textures.state.needsUpdate = true;
       this.shared.uHasSel.value = 1;
     }
-    this.selEdges.set(selectionEdges(this.graph, nodes));
+    const drawn = selectionEdges(this.graph, nodes);
+    this.truncated = drawn.truncated;
+    this.selEdges.set(drawn.edges);
     if (this.reduced) this.dimT = nodes.length > 0 ? 1 : 0;
     this.invalidate();
+  }
+
+  /** The last selection has more edges than are drawn (see SELECTION_EDGE_CAP). */
+  get edgesTruncated(): boolean {
+    return this.truncated;
   }
 
   private untag(): void {

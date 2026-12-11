@@ -1,5 +1,6 @@
 import { albumsOfArtist, albumsOfGenre, hasArtistSlot, ownerNodes, type AlbumData } from '../../listen/albumData';
 import type { Graph } from '../../data/graph';
+import { MAX_SELECTION } from '../../data/selection';
 import { EdgeType, KIND_ARTIST, KIND_GENRE } from '../../data/types';
 
 /** What the planner reads from the graph, so a test needs only a small one. */
@@ -58,7 +59,8 @@ export interface PlanResult {
 
 export const DEFAULT_LIMIT = 30;
 export const MAX_LIMIT = 500;
-export const MAX_SEEDS = 50;
+/** The planner reads as many selected nodes as a selection can hold. */
+export const MAX_SEEDS = MAX_SELECTION;
 /** A seed genre reaches at most this many genres, nearest first, so a root such as "popular music" stays bounded. */
 const MAX_POOL_PER_SEED = 400;
 const PER_GENRE = 2;

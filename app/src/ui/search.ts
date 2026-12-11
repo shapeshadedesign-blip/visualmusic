@@ -2,8 +2,8 @@ import { NameIndex, type LabelStore } from '../data/labels';
 import { h } from './dom';
 
 export interface SearchHandlers {
-  /** Called with the chosen node index. */
-  onPick(i: number): void;
+  /** Called with the chosen node index. `additive` is true for Shift+Enter or a shift-click on a result: add to the selection instead of replacing it. */
+  onPick(i: number, additive: boolean): void;
   describe(i: number): string;
 }
 
@@ -74,7 +74,7 @@ export class Search {
         const li = h('li', { role: 'option', id: `sr-${k}`, 'aria-selected': String(k === this.active) }, h('span', { class: 'r-name', text: this.names.name(i) ?? '' }), h('span', { class: 'r-kind', text: this.handlers.describe(i) }));
         li.addEventListener('pointerdown', (e) => {
           e.preventDefault();
-          this.choose(i);
+          this.choose(i, e.shiftKey);
         });
         return li;
       }),
@@ -92,7 +92,7 @@ export class Search {
       this.render();
     } else if (e.key === 'Enter') {
       if (this.names.state.status === 'failed') void this.names.load();
-      else if (this.active >= 0) this.choose(this.results[this.active] as number);
+      else if (this.active >= 0) this.choose(this.results[this.active] as number, e.shiftKey);
     } else if (e.key === 'Escape') {
       e.stopPropagation();
       if (this.input.value) this.input.value = '';
@@ -101,8 +101,8 @@ export class Search {
     }
   }
 
-  private choose(i: number): void {
-    this.handlers.onPick(i);
+  private choose(i: number, additive = false): void {
+    this.handlers.onPick(i, additive);
     this.input.value = this.names.name(i) ?? '';
     this.close();
     this.input.blur();

@@ -4,6 +4,7 @@ import type { LabelStore } from '../data/labels';
 import { labelBudget, lodFor } from './lod';
 import { firstOverlap, inflate, insideAny, type Rect } from './labelPlacement';
 import type { MapScene } from './mapScene';
+import { rankSharedGenres, SharedGenreCache } from './sharedGenres';
 
 export interface LabelContext {
   /** The selected nodes, in the order they were chosen. */
@@ -53,6 +54,7 @@ export class LabelLayer {
   private readonly placed: Placed[] = [];
   private readonly rects: Rect[] = [];
   private readonly seen = new Set<number>();
+  private readonly shared = new SharedGenreCache();
   private readonly pt = { x: 0, y: 0 };
 
   constructor(host: HTMLElement, private readonly scene: MapScene, private readonly g: Graph, private readonly names: LabelStore, private readonly ctx: LabelContext) {
@@ -120,15 +122,9 @@ export class LabelLayer {
 
     if (sel.length > 0) {
       // Genres linked to several selected nodes come first (they are where the selection overlaps), then the most notable.
-      const members = new Set(sel);
-      const links = new Map<number, number>();
-      for (const node of members) {
-        for (const i of new Set(this.ctx.neighbours(node))) {
-          if (!members.has(i) && this.g.nodes.kind[i] === KIND_GENRE && usable(i)) links.set(i, (links.get(i) ?? 0) + 1);
-        }
-      }
-      const near = [...links.keys()].sort((a, b) => (links.get(b) as number) - (links.get(a) as number) || a - b);
-      const limit = Math.min(40, 14 + 6 * (members.size - 1));
+      // Worked out once per selection, cut-off and island switch, not on every pass.
+      const { order: near, links } = this.shared.get(sel, cutoff, hideIsland, () => rankSharedGenres(sel, this.ctx.neighbours, (i) => this.g.nodes.kind[i] === KIND_GENRE && usable(i)));
+      const limit = Math.min(40, 14 + 6 * (new Set(sel).size - 1));
       let n = 0;
       for (const i of near) {
         if (n >= limit) break;
