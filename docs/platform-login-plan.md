@@ -4,7 +4,7 @@ Status: draft, planning only. Nothing here is implemented. Written 2026-12-11.
 
 ## Summary
 
-Add an optional OAuth login (Spotify and TIDAL) that feeds a normalised library snapshot into a "your library" lens, a genre-based playlist builder and a stats panel. General stats come from ListenBrainz. The work ships in three increments, in this order: library overlay, playlists, stats.
+Add an optional OAuth login (Spotify) that feeds a normalised library snapshot into a "your library" lens, a genre-based playlist builder and a stats panel. General stats come from ListenBrainz. The work ships in three increments, in this order: library overlay, playlists, stats.
 
 Requested features:
 
@@ -14,9 +14,9 @@ Requested features:
 
 ## Decisions and assumptions
 
-- Platforms: Spotify first. TIDAL was requested for the first release, but its developer terms (read 2026-12-11) bar several things this plan does, so TIDAL is conditional on written approval from TIDAL (see Risk assessment). Apple Music is deferred (needs a paid developer account and a pre-signed token).
+- Platforms: Spotify only. TIDAL was requested and then dropped for now (see Dropped from this plan). Apple Music is deferred (needs a paid developer account and a pre-signed token).
 - Login means OAuth to the platform, to read the user's history. Treated as a public login for anyone. See the Spotify access risk below.
-- OAuth history is shallow: Spotify gives top artists (three time ranges) and the last 50 plays, TIDAL gives favourites only. Full history needs an export file or ListenBrainz (out of scope here).
+- OAuth history is shallow: Spotify gives top artists (three time ranges) and the last 50 plays. Full history needs an export file or ListenBrainz (out of scope here).
 - General platform stats come from ListenBrainz sitewide data. No platform offers aggregate stats through an official API.
 - Tokens and platform data stay in memory only. Re-login on reload. This matches PLAN.md ("store nothing from Spotify") and Spotify's terms.
 - Genres for a user's artists come from the graph (match the artist, read its genre links), not from Spotify's artist `genres` field, which is unreliable.
@@ -38,23 +38,14 @@ Requested features:
 ## Research findings
 
 - Best practice: Authorization Code with PKCE and no secret. Check the `state` value, strip `?code=` from the URL, keep tokens in memory, refresh client-side. Spotify needs an HTTPS redirect in production and `http://127.0.0.1:<port>` in development.
-- Libraries: none needed (Web Crypto and `fetch`). TIDAL's `@tidal-music/auth` SDK exists but is skipped to keep one runtime dependency.
+- Libraries: none needed (Web Crypto and `fetch`).
 - Pitfalls:
   - Spotify's free tier allows the owner plus 5 users. Public access needs business approval.
   - Spotify removed related artists, recommendations and audio features for new apps. Artist `genres` is unreliable.
   - Spotify search returns at most 10 results.
   - Spotify's terms ban persistent storage and ML use of its content.
-  - TIDAL has no top-items or history endpoint.
   - Spotify's CORS preflight was reported broken in July 2026. It works now but may be flaky.
-- TIDAL, verified on developer.tidal.com on 2026-12-11:
-  - Auth is OAuth 2.1 and PKCE is mandatory. The authorization code exchange sends no client secret, and the refresh-token call sends only the refresh token, so a browser-only login works. Access tokens last 24 hours. Endpoints are `https://login.tidal.com/authorize` and `https://auth.tidal.com/v1/oauth2/token`.
-  - Scopes are enabled per app in the dashboard, and each endpoint's required scope is in the API reference. Redirect URIs are set per app in the dashboard.
-  - A developer account can have at most 10 apps, and TIDAL may disable an app whose information is not credible.
-  - Apps start "in development" with quota limits. Moving to Production Mode needs a formal submission that includes a review of the app's source code, and approval is tied to the stated use case. Material changes need approval in advance.
-  - Developer Terms 3.0 (6 May 2024): non-commercial use only; no storing or compiling TIDAL content beyond temporary caching of metadata and cover art; no text or data mining, which expressly names users' playlists, listening history and activity; no use of TIDAL content with AI or machine intelligence.
-  - Developer Guidelines 3.0 prohibit, unless TIDAL gives written approval: integrating TIDAL content with another service, enabling transfer of data to another service, analysing TIDAL content or the service "for any purpose, including development of listenership segments or metrics", and apps that scrape or store end user data. Apps must show TIDAL branding with a link back and give equal prominence to all content.
-  - If the app processes TIDAL user data it must publish a privacy notice, request only strictly necessary scopes, let users disconnect, and delete that user's data on disconnect. Playback is only allowed through TIDAL's SDK Player.
-- Not verified: TIDAL redirect URI rules and any user cap, which Spotify track-lookup endpoints still work, whether ListenBrainz works from a browser without a `User-Agent` header.
+- Not verified: which Spotify track-lookup endpoints still work, whether ListenBrainz works from a browser without a `User-Agent` header.
 - Pattern reference: `app/src/listen/itunes.ts` (injected `fetch`, timeout, rate limit, cache).
 
 ## Approaches considered
@@ -63,7 +54,7 @@ Requested features:
 |---|---|---|---|
 | Summary | Per-platform code in `listen/`, static library lens, a `Set` in `app.ts` | New `library/` layer, provider interface, selection store, GPU weight channel | Spotify only, colour-only overlay, playlist as a copy-able list |
 | Effort | M to L | L to XL | S to M |
-| Gap | Duplicates auth and matching per platform | Heavy refactor before any visible result | Misses TIDAL, multi-genre playlists and general stats |
+| Gap | Duplicates auth and matching per platform | Heavy refactor before any visible result | Misses multi-genre playlists and general stats |
 
 Scores (Complexity and Risk lower is better; total adds `6 - score` for those, out of 25):
 
@@ -78,7 +69,7 @@ Scores (Complexity and Risk lower is better; total adds `6 - score` for those, o
 
 Recommended: the hybrid.
 
-- From B: a small provider interface returning one normalised `LibrarySnapshot` (artist name, optional MusicBrainz id, weight, source). Two platforms plus a paste-list source justify it.
+- From B: a small provider interface returning one normalised `LibrarySnapshot` (artist name, optional MusicBrainz id, weight, source). Spotify plus a paste-list source (and later export files) justify it, so keep it small.
 - From A: keep closure-state wiring in `app.ts`. Multi-select is a `Set<number>`, with no event store.
 - From C: ship the colour-only overlay first. Add shader work only for multi-select. Defer play-count size and glow.
 
@@ -86,9 +77,9 @@ Challenge notes: the matcher, planner and providers are pure and loaded lazily. 
 
 ## Prerequisites
 
-1. Register Spotify and TIDAL developer apps with redirect `http://127.0.0.1:5173/`. Apply now for Spotify Business access (Developer Dashboard, "Apply for Business access") and, only if TIDAL stays in scope, ask TIDAL for written approval of the restricted uses listed in the Risk assessment before applying for Production Mode. Spotify's access-tiers page says Business needs a registered business, business verification and approval, and the app stays on Personal while the review runs. The owner of a Personal app needs Spotify Premium, and extra users are added in User Management.
+1. Register a Spotify developer app with redirect `http://127.0.0.1:5173/`. Apply now for Spotify Business access (Developer Dashboard, "Apply for Business access"). Spotify's access-tiers page says Business needs a registered business, business verification and approval, and the app stays on Personal while the review runs. The owner of a Personal app needs Spotify Premium, and extra users are added in User Management.
    Spotify documents the endpoints and limits per tier, so use the reference for the tier your app shows in the dashboard (Personal at first) when running the spike in step 2.
-2. Run an API spike with a real account to confirm: Spotify artist `genres`, `/me/top/artists`, album tracks, artist top-tracks and search; TIDAL favourites, playlist create and ISRC lookup; ListenBrainz sitewide stats from a browser. Record the results in `PLAN.md`.
+2. Run an API spike with a real account to confirm: Spotify artist `genres`, `/me/top/artists`, album tracks, artist top-tracks and search; ListenBrainz sitewide stats from a browser. Record the results in `PLAN.md`.
 3. Decide the HTTPS host. Spotify requires an HTTPS redirect in production and the repo does not say where the site is hosted.
 
 ## Implementation steps
@@ -100,19 +91,18 @@ Increment 1: your world of genres
 3. Dynamic lens registry, `makeLibraryLens`, legend and a "my library only" dimming toggle.
 4. PKCE auth, in-memory session and `?code=` callback at boot, plus the Spotify provider (top artists in three ranges, recently played).
 5. Account panel and wiring in `app.ts`, with a coverage readout ("312 of 450 artists on the map") and a paste-list fallback.
-6. TIDAL provider (favourite artists). Conditional: build it only once TIDAL has given written approval for the restricted uses in the Risk assessment. Otherwise skip it and keep the provider interface Spotify-only for now.
 
 Increment 2: playlists
 
-7. Multi-select: a `Set`, shift-click, a new selection-state value in the shader, set-aware edge highlight, and genre chips.
-8. Playlist planner: selected genres, then descendants, then artists ranked by notability; influence edges first, then shared genres. Artists map to albums and tracks through the bundle's album ids, with a familiar-versus-new mix.
-9. Playlist builder panel with Spotify create-playlist (TIDAL only if approved, see step 6). Show a confirmation first (name, public or private, track count) and batch at 100 (Spotify) or 50 (TIDAL) tracks.
+6. Multi-select: a `Set`, shift-click, a new selection-state value in the shader, set-aware edge highlight, and genre chips.
+7. Playlist planner: selected genres, then descendants, then artists ranked by notability; influence edges first, then shared genres. Artists map to albums and tracks through the bundle's album ids, with a familiar-versus-new mix.
+8. Playlist builder panel with Spotify create-playlist. Show a confirmation first (name, public or private, track count) and batch at 100 tracks.
 
 Increment 3: stats
 
-10. "Your stats" panel: family and era breakdown of matched artists, top lists and recently played.
-11. General stats: a pipeline step that fetches ListenBrainz sitewide top artists at build time into a static `popularity.json`, plus a "most listened" lens. Build time avoids the browser `User-Agent` problem and keeps the "nothing third-party before a click" rule.
-12. Docs and hardening: `PLAN.md`, README CSP, About privacy text, a security review and a final adversarial review.
+9. "Your stats" panel: family and era breakdown of matched artists, top lists and recently played.
+10. General stats: a pipeline step that fetches ListenBrainz sitewide top artists at build time into a static `popularity.json`, plus a "most listened" lens. Build time avoids the browser `User-Agent` problem and keeps the "nothing third-party before a click" rule.
+11. Docs and hardening: `PLAN.md`, README CSP, About privacy text, a security review and a final adversarial review.
 
 ## Files to modify
 
@@ -120,7 +110,7 @@ Increment 3: stats
 |---|---|---|
 | `app/src/library/types.ts`, `matcher.ts`, `genreAlias.ts`, `stats.ts` | create | Snapshot types, matching, alias table, stats maths |
 | `app/src/library/auth/{pkce,session,callback}.ts` | create | PKCE, in-memory tokens, callback handling |
-| `app/src/library/providers/{spotify,tidal}.ts` | create | API clients with injected `fetch` and rate limiter |
+| `app/src/library/providers/spotify.ts` | create | API client with injected `fetch` and rate limiter |
 | `app/src/library/playlist/{planner,publish}.ts` | create | Genre-set to tracks planner and batched create |
 | `app/src/lenses/library.ts` | create | Library and "most listened" lenses |
 | `app/src/lenses/lens.ts` | modify | Dynamic lens registry |
@@ -147,14 +137,12 @@ None.
 
 - High:
   - Public login: Spotify's Personal tier is for personal, non-commercial projects and allows only the owner plus 5 users added in User Management. Serving all Spotify users needs the Business tier (registered business, verification and approval), which may be refused. Endpoint availability and rate limits also differ by tier, so features verified on Personal may not match Business. Mitigation: ship under the free tier first, and let the paste list or export file serve everyone else.
-  - TIDAL terms: as written, TIDAL's guidelines prohibit analysing TIDAL content or building listenership metrics, integrating TIDAL content with another service, transferring data to another service, and storing end user data, unless TIDAL approves in writing. A stats panel, a combined Spotify and TIDAL map and playlist building from TIDAL data all fall near those lines. TIDAL also reviews source code before Production Mode and requires a privacy notice, TIDAL branding and a disconnect option. Mitigation: treat TIDAL as optional, keep it out of the stats panel, never merge it with Spotify data, and ask TIDAL for written approval before building step 6.
-  - Track lookup: artist top-tracks, album tracks and search by ISRC are unverified. The spike must settle this before step 8.
+  - Track lookup: artist top-tracks, album tracks and search by ISRC are unverified. The spike must settle this before step 7.
   - Spotify terms: new terms from 7 Jan 2027 may restrict "derived metrics". Keep Spotify data in memory only, never store or train on it, and take legal advice before launch.
-  - Expectation gap: OAuth "history" means top items and the last 50 plays, and TIDAL gives only favourites.
+  - Expectation gap: OAuth "history" means top items and the last 50 plays.
 - Medium:
   - Name matching will miss much of a long-tail library, and some names are ambiguous.
   - The multi-select shader change cannot be tested headless.
-  - TIDAL redirect rules, tiers and terms are unverified.
   - Spotify CORS has been flaky before.
   - ListenBrainz `User-Agent` requirement (avoided by the build-time snapshot).
 - Low: the dynamic lens list, the `127.0.0.1` redirect in development, public client ids in the Vite env.
@@ -171,9 +159,26 @@ None.
 - Lens tests use the existing `tinyGraph()`.
 - Manual with a real account: empty library, revoked token mid-session, zero matches, a playlist over 100 tracks, and the multi-select shader via `?debug`.
 
+## Dropped from this plan: TIDAL
+
+TIDAL was in the first scope and was dropped for now. Reasons, from developer.tidal.com on 2026-12-11:
+
+- TIDAL has no top-items or listening-history endpoint, so it would add only favourite artists.
+- Its guidelines prohibit, unless TIDAL approves in writing: analysing TIDAL content or building listenership metrics, integrating TIDAL content with another service, transferring data to another service, and storing end user data. The stats panel and a combined Spotify and TIDAL map fall near those lines.
+- Its terms bar data mining that names users' playlists and listening history, bar use with AI, and allow non-commercial use only.
+- Moving out of development limits needs a formal review that includes the app's source code. A privacy notice, TIDAL branding with a link back, a disconnect option and deletion on disconnect are required.
+
+What works if it is revisited: PKCE is mandatory and needs no client secret, refresh needs only the refresh token, access tokens last 24 hours, scopes and redirect URIs are set per app in the dashboard, and an account can have at most 10 apps. Unverified: redirect URI rules and any user cap. Revisit only after written approval from TIDAL for the restricted uses above. The provider interface is designed so a TIDAL provider can be added later.
+
 ## Out of scope
 
-- Apple Music.
+- Apple Music (deferred). Verified on developer.apple.com on 2026-12-11, for a later plan:
+  - Artists in the catalogue have a required `genreNames` field.
+  - `GET /v1/me/music-summaries` with `filter[year]=latest` returns the user's top artists, albums and songs for the most recent year with enough history. The docs list no play counts.
+  - History endpoints exist for recently played, heavy rotation and recently added. Page size and depth are unverified.
+  - `POST /v1/me/library/playlists` accepts an optional tracks relationship, and a new playlist may take a while to appear.
+  - Login works from the browser through MusicKit on the Web, which manages the Music User Token. A static page still needs a developer token pre-signed with a private key, and the Apple Developer Program costs $99 a year.
+  - Apple's terms on caching, storage and analysis are not read yet. Read them before committing, given the TIDAL and Spotify restrictions.
 - Export-file import and listening replay (already in `PLAN.md` Phase 3; the snapshot type accepts them).
 - Play-count size or glow, audio previews, a player API, ML or recommendations.
 - Persistent storage of library data, and any server or token proxy.
