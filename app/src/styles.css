@@ -870,12 +870,19 @@ body.theme-mono .ramp-bar {
     width: auto;
     right: var(--inset);
   }
+  /* The title row is as tall as the Controls button beside it, with a clear gap before the search box. */
   .brand h1 {
-    margin: 0 0 6px;
-    line-height: 30px;
+    margin: 0 0 8px;
+    height: 38px;
+    line-height: 38px;
   }
   .controls .panel-head {
     padding: 0 10px;
+    /* Stays in view while the open sheet scrolls, so there is always a way to close it. */
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--ground);
   }
   .controls {
     width: auto;
@@ -891,7 +898,22 @@ body.theme-mono .ramp-bar {
     background: var(--ground);
   }
   .collapse {
-    min-height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    width: 100%;
+    min-height: 36px;
+  }
+  .collapse::after {
+    content: 'Show';
+    color: var(--accent);
+  }
+  .collapse[aria-expanded='true']::after {
+    content: 'Close';
+  }
+  .controls:has(.collapse[aria-expanded='true']) .panel-head {
+    border-bottom: 1px solid var(--line);
   }
   .left-column {
     top: auto;
