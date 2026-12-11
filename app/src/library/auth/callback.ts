@@ -80,7 +80,7 @@ export function takeCallback(loc: LocationLike, history: HistoryLike, store: Pen
 
 /* ---------- the verifier and state that cross the redirect ---------- */
 
-export const PENDING_KEY = 'music-visual.auth-pending';
+export const PENDING_KEY = 'visual-music.auth-pending';
 /** A login must finish within this long of starting. */
 export const PENDING_TTL_MS = 10 * 60 * 1000;
 

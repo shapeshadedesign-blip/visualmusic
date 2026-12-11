@@ -9,7 +9,7 @@ DUMP="${1:?dump folder name, e.g. 20261210-162346}"
 BASE="https://data.metabrainz.org/pub/musicbrainz/data/fullexport/$DUMP"
 DEST="$ROOT/data/mbdump"
 LOGDIR="$ROOT/data/logs"
-UA="music-visual-spike/0.1"
+UA="visual-music-spike/0.1"
 # Exact member names only; bsdtar refuses absolute paths and '..' by default.
 MEMBERS=(
   mbdump/genre mbdump/l_genre_genre mbdump/link mbdump/link_type

@@ -1,5 +1,5 @@
 [project]
-name = "music-visual-spike"
+name = "visual-music-spike"
 version = "0.1.0"
 description = "Data spike: open-data genre family tree and artist influence graph"
 requires-python = ">=3.11"

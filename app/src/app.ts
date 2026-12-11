@@ -35,7 +35,7 @@ const BASE = `${import.meta.env.BASE_URL}data/`;
 function boot(root: HTMLElement): { set(msg: string): void; fail(msg: string, retry: () => void): void; done(): void } {
   const text = h('p', { class: 'boot-text', text: 'Loading' });
   const retry = h('button', { type: 'button', class: 'link-button', hidden: true, text: 'Try again' });
-  const el = h('div', { class: 'boot', role: 'status' }, h('h1', { text: 'Music Visual' }), text, retry);
+  const el = h('div', { class: 'boot', role: 'status' }, h('h1', { text: 'Visual Music' }), text, retry);
   root.appendChild(el);
   return {
     set(msg) {

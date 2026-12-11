@@ -1,0 +1,7 @@
+{
+  // Visual Music is a static site: the built files in dist/ are served as they are (headers come from public/_headers).
+  // Deploy with: npm run build && npx wrangler deploy
+  "name": "visual-music",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" }
+}

@@ -675,7 +675,7 @@ def render(r: dict, facts: dict, meta: dict) -> str:
       "with its fetch time; cached entries never expire on their own (delete the folder or pass `--refresh`).")
     w("- Limits: Wikidata at most 5 parallel queries and a 60 s client timeout; DBpedia and MusicBrainz "
       "one request at a time, one second apart; DBpedia pages of 5,000 rows against its 10,000 cap; "
-      "User-Agent `music-visual-spike/0.1` with no contact details.")
+      "User-Agent `visual-music-spike/0.1` with no contact details.")
     w("- Sanity assertions (`pipeline/checks.py`) run on every build and again on the written "
       "`out/graph.json`: unique node IDs, no edge to a missing node, no self loops, no duplicate edges, "
       "known edge types with the right endpoint kinds, provenance on every edge.")

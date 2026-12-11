@@ -2,7 +2,7 @@
  * Giving playlist permission means a trip to Spotify and a reload, which would lose the selection. The node numbers of
  * the selection (not anything from Spotify) wait in sessionStorage for the trip and are removed as soon as they are read.
  */
-export const RESUME_KEY = 'music-visual.builder-selection';
+export const RESUME_KEY = 'visual-music.builder-selection';
 export const RESUME_TTL_MS = 10 * 60 * 1000;
 const MAX_NODES = 50;
 

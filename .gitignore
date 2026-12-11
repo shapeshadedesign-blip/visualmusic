@@ -13,3 +13,6 @@ __pycache__/
 # Local environment values (Spotify client id and redirect), see app/.env.example
 .env.local
 .env.*.local
+
+# Cloudflare Wrangler local state
+.wrangler/

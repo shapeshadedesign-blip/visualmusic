@@ -40,7 +40,7 @@ export type LookupResult =
 
 type CacheStore = Pick<Storage, 'getItem' | 'setItem'>;
 
-export const SESSION_KEY = 'music-visual.apple-lookups';
+export const SESSION_KEY = 'visual-music.apple-lookups';
 const SESSION_LIMIT = 300;
 const TIMEOUT_MS = 8000;
 /** How long lookups stop after the API answers 403 or 429. */

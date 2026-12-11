@@ -1,4 +1,4 @@
-# Music Visual data bundle
+# Visual Music data bundle
 
 Contains data from MusicBrainz (CC0), Wikidata (CC0) and DBpedia and Wikipedia (CC BY-SA); the merged graph is shared under CC BY-SA.
 

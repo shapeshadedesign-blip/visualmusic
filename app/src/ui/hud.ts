@@ -5,7 +5,7 @@ import type { FrameStats } from '../scene/mapScene';
 export function createHud(): { el: HTMLElement; brand: HTMLElement; status: (text: string) => void; debug: (s: FrameStats, extra: string) => void; enableDebug: () => void } {
   const brackets = ['tl', 'tr', 'bl', 'br'].map((c) => h('span', { class: `bracket ${c}`, 'aria-hidden': 'true' }));
   const status = h('p', { class: 'readout-line', 'aria-live': 'polite' });
-  const brand = h('header', { class: 'brand' }, h('h1', { text: 'Music Visual' }), status);
+  const brand = h('header', { class: 'brand' }, h('h1', { text: 'Visual Music' }), status);
   const dbg = h('pre', { class: 'debug', hidden: true, text: 'waiting for the first frame stats' });
   const el = h('div', { class: 'hud' }, ...brackets, dbg);
   return {

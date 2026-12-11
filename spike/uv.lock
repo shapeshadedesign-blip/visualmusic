@@ -211,7 +211,7 @@ wheels = [
 ]
 
 [[package]]
-name = "music-visual-spike"
+name = "visual-music-spike"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

@@ -19,7 +19,7 @@ from pathlib import Path
 
 import requests
 
-USER_AGENT = "music-visual-spike/0.1"
+USER_AGENT = "visual-music-spike/0.1"
 TIMEOUT_S = 60
 MAX_ATTEMPTS = 5
 # 500 is not retried: Wikidata answers a query timeout with 500 and repeating an

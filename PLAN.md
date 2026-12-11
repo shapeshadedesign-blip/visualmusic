@@ -1,4 +1,4 @@
-# Music Visual: plan
+# Visual Music: plan
 
 Status: planning. Last updated 11 December 2026.
 

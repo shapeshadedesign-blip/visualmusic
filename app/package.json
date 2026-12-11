@@ -1,9 +1,9 @@
 {
-  "name": "music-visual-app",
+  "name": "visual-music-app",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Browser prototype of the Music Visual genre and artist map",
+  "description": "Browser prototype of the Visual Music genre and artist map",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

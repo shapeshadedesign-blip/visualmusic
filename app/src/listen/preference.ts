@@ -1,7 +1,7 @@
 import { isPlatformId, type PlatformId } from './platforms';
 
 /** The one thing the app keeps between visits. */
-export const PLATFORM_KEY = 'music-visual.platform';
+export const PLATFORM_KEY = 'visual-music.platform';
 
 type ReadStore = Pick<Storage, 'getItem'>;
 type WriteStore = Pick<Storage, 'getItem' | 'setItem'>;

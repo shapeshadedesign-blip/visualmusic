@@ -86,7 +86,7 @@ export class ListenHost {
           this.state = { status: 'ready', controller: res.controller };
           res.controller.show(this.node);
         } else if (res.status === 'mismatch') {
-          console.warn(`[music-visual] Listening is hidden: the album data does not match this data bundle (${res.reason}). Rebuild it with "cd spike && uv run python -m pipeline.albums".`);
+          console.warn(`[visual-music] Listening is hidden: the album data does not match this data bundle (${res.reason}). Rebuild it with "cd spike && uv run python -m pipeline.albums".`);
           this.state = { status: 'off' };
           this.slot.replaceChildren();
           this.deps.onUnavailable();
@@ -102,7 +102,7 @@ export class ListenHost {
   }
 
   private fail(message: string): void {
-    console.warn(`[music-visual] Albums could not be loaded: ${message}`);
+    console.warn(`[visual-music] Albums could not be loaded: ${message}`);
     this.state = { status: 'failed', message };
     const retry = h('button', { type: 'button', class: 'link-button', text: 'Try again' });
     retry.addEventListener('click', () => {

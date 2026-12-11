@@ -169,7 +169,7 @@ def readme(m: dict) -> str:
     ycov = _table(["Kind of node", *[k["name"] for k in m["yearKinds"]]],
                   [[kind, *[f"{v:,}" for v in cov.values()]] for kind, cov in m["yearCoverage"].items()])
     c, z = m["counts"], m["zMap"]
-    return f"""# Music Visual data bundle
+    return f"""# Visual Music data bundle
 
 {m['attribution']}
 
