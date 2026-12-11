@@ -6,6 +6,7 @@ import { colourDistance, oklchToSrgb, ramp, type RGB } from './color';
 import { yearToT } from '../data/years';
 import { LENSES, eraColour, eraLens, familyLens, fillColours } from './lens';
 import { familyPalette } from './palette';
+import { YOU } from './youScale';
 
 const families = TEST_MANIFEST.families;
 const nameIdx = (n: string) => families.findIndex((f) => f.name === n);
@@ -126,10 +127,10 @@ describe('lenses', () => {
     expect(undated).toEqual(dated);
   });
 
-  it('writes opaque RGBA8 for every node, leaving no node unwritten', () => {
+  it('writes RGBA8 for every node with the neutral emphasis code, leaving no node unwritten', () => {
     const out = new Uint8Array(g.count * 4).fill(7);
     fillColours(familyLens, g, out);
-    for (let i = 0; i < g.count; i++) expect(out[4 * i + 3]).toBe(255);
+    for (let i = 0; i < g.count; i++) expect(out[4 * i + 3]).toBe(YOU.neutral);
     expect(out[0]).toBe(Math.round((familyPalette(families)[nameIdx('Rock and punk')] as RGB)[0] * 255));
   });
 

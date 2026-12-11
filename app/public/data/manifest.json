@@ -2,19 +2,19 @@
  "format": "music-visual-bundle",
  "formatVersion": 1,
  "byteOrder": "little",
- "generatedAt": "2026-12-11T12:21:04+00:00",
+ "generatedAt": "2026-12-11T15:26:49+00:00",
  "attribution": "Contains data from MusicBrainz (CC0), Wikidata (CC0) and DBpedia and Wikipedia (CC BY-SA); the merged graph is shared under CC BY-SA.",
  "source": {
-  "generated_at": "2026-12-11T11:58:22+00:00",
+  "generated_at": "2026-12-11T15:26:36+00:00",
   "edge_direction": "from = older/parent/influencer, to = newer/child/influenced",
   "licence_note": "Wikidata CC0; DBpedia and Wikipedia-derived data CC BY-SA; MusicBrainz core data CC0. No MusicBrainz tags or ratings included."
  },
  "seed": 20261211,
  "counts": {
-  "nodes": 33358,
+  "nodes": 48276,
   "genres": 6649,
-  "artists": 26709,
-  "edges": 74522,
+  "artists": 41627,
+  "edges": 96411,
   "genreNodesWithNoGenreEdge": 789
  },
  "nodeKinds": [
@@ -61,13 +61,13 @@
   {
    "index": 6,
    "name": "artist_influence",
-   "count": 5862,
+   "count": 5859,
    "description": "Wikidata influenced by (P737), between two musicians. Influencer to influenced."
   },
   {
    "index": 7,
    "name": "artist_genre",
-   "count": 49431,
+   "count": 71323,
    "description": "Wikidata genre (P136). Genre to artist (the genre is the older end)."
   }
  ],
@@ -92,15 +92,15 @@
  ],
  "yearCoverage": {
   "genre": {
-   "none": 1247,
+   "none": 1228,
    "source": 1753,
-   "artist_derived": 179,
-   "inferred": 3470
+   "artist_derived": 180,
+   "inferred": 3488
   },
   "artist": {
-   "none": 3505,
+   "none": 3056,
    "source": 0,
-   "artist_derived": 23204,
+   "artist_derived": 38571,
    "inferred": 0
   }
  },
@@ -114,7 +114,7 @@
     "Latin music"
    ],
    "genres": 541,
-   "artists": 740,
+   "artists": 885,
    "centroid": [
     553.3,
     -2.6
@@ -129,7 +129,7 @@
     "heavy metal music"
    ],
    "genres": 186,
-   "artists": 2089,
+   "artists": 2664,
    "centroid": [
     382.2,
     489.6
@@ -144,7 +144,7 @@
     "urban contemporary"
    ],
    "genres": 367,
-   "artists": 1239,
+   "artists": 2500,
    "centroid": [
     -196.6,
     335.9
@@ -162,7 +162,7 @@
     "gospel music"
    ],
    "genres": 103,
-   "artists": 1255,
+   "artists": 1557,
    "centroid": [
     -17.4,
     260.2
@@ -178,7 +178,7 @@
     "blues"
    ],
    "genres": 218,
-   "artists": 2080,
+   "artists": 3936,
    "centroid": [
     -88.6,
     102.8
@@ -196,7 +196,7 @@
     "disco"
    ],
    "genres": 599,
-   "artists": 1330,
+   "artists": 1883,
    "centroid": [
     -40.6,
     617.6
@@ -216,7 +216,7 @@
     "industrial music"
    ],
    "genres": 223,
-   "artists": 528,
+   "artists": 1324,
    "centroid": [
     6.8,
     506.3
@@ -234,7 +234,7 @@
     "minimal music"
    ],
    "genres": 500,
-   "artists": 3809,
+   "artists": 4608,
    "centroid": [
     -524.9,
     -184.5
@@ -254,7 +254,7 @@
     "event music"
    ],
    "genres": 411,
-   "artists": 474,
+   "artists": 322,
    "centroid": [
     -466.3,
     -430.0
@@ -273,7 +273,7 @@
     "independent music"
    ],
    "genres": 624,
-   "artists": 5710,
+   "artists": 10112,
    "centroid": [
     278.0,
     230.8
@@ -287,7 +287,7 @@
     "pop music"
    ],
    "genres": 270,
-   "artists": 5162,
+   "artists": 8410,
    "centroid": [
     -41.4,
     84.7
@@ -305,7 +305,7 @@
     "acoustic music"
    ],
    "genres": 735,
-   "artists": 1121,
+   "artists": 2031,
    "centroid": [
     174.7,
     -529.7
@@ -321,7 +321,7 @@
     "indigenous music"
    ],
    "genres": 1077,
-   "artists": 1085,
+   "artists": 1301,
    "centroid": [
     -62.3,
     -288.5
@@ -333,7 +333,7 @@
    "hue": null,
    "rootGenres": [],
    "genres": 795,
-   "artists": 87,
+   "artists": 94,
    "centroid": [
     1168.9,
     7.7
@@ -365,138 +365,138 @@
  "files": [
   {
    "name": "nodes.bin",
-   "bytes": 1100824,
-   "gzipBytes": 429467,
-   "sha256": "375989262d2909aae8ebe9a70a18fd92182a9dd83693a13d751564af44a6ce94",
-   "rows": 33358,
+   "bytes": 1593108,
+   "gzipBytes": 603961,
+   "sha256": "5403532fc4bccbc7fbe944124913f855cdf2cb209119bec63a3725d28fa8ad17",
+   "rows": 48276,
    "columns": [
     {
      "name": "x",
      "dtype": "float32",
      "byteOffset": 0,
-     "length": 33358,
+     "length": 48276,
      "shape": [
-      33358
+      48276
      ],
      "description": "Map x, in map units; the 99th percentile genre distance from the centre is 1000."
     },
     {
      "name": "y",
      "dtype": "float32",
-     "byteOffset": 133432,
-     "length": 33358,
+     "byteOffset": 193104,
+     "length": 48276,
      "shape": [
-      33358
+      48276
      ],
      "description": "Map y, same units."
     },
     {
      "name": "z",
      "dtype": "float32",
-     "byteOffset": 266864,
-     "length": 33358,
+     "byteOffset": 386208,
+     "length": 48276,
      "shape": [
-      33358
+      48276
      ],
      "description": "Era axis, from year by a nonlinear map (see zMap); bounded by bbox."
     },
     {
      "name": "size",
      "dtype": "float32",
-     "byteOffset": 400296,
-     "length": 33358,
+     "byteOffset": 579312,
+     "length": 48276,
      "shape": [
-      33358
+      48276
      ],
      "description": "Notability 0..1, log scaled; comparable within a kind only."
     },
     {
      "name": "year",
      "dtype": "int16",
-     "byteOffset": 533728,
-     "length": 33358,
+     "byteOffset": 772416,
+     "length": 48276,
      "shape": [
-      33358
+      48276
      ],
      "description": "Display year, or -32768 for none; see yearKind for how reliable it is."
     },
     {
      "name": "degree",
      "dtype": "uint16",
-     "byteOffset": 600444,
-     "length": 33358,
+     "byteOffset": 868968,
+     "length": 48276,
      "shape": [
-      33358
+      48276
      ],
      "description": "Number of edges in this bundle that touch the node (clipped at 65535)."
     },
     {
      "name": "family",
      "dtype": "uint8",
-     "byteOffset": 667160,
-     "length": 33358,
+     "byteOffset": 965520,
+     "length": 48276,
      "shape": [
-      33358
+      48276
      ],
-     "description": "Index into families. Artists inherit the family of their primary genre."
+     "description": "Index into families. An artist takes the family its genres vote for (see Families)."
     },
     {
      "name": "kind",
      "dtype": "uint8",
-     "byteOffset": 700520,
-     "length": 33358,
+     "byteOffset": 1013796,
+     "length": 48276,
      "shape": [
-      33358
+      48276
      ],
      "description": "0 genre, 1 artist. Genres come first, then artists."
     },
     {
      "name": "yearKind",
      "dtype": "uint8",
-     "byteOffset": 733880,
-     "length": 33358,
+     "byteOffset": 1062072,
+     "length": 48276,
      "shape": [
-      33358
+      48276
      ],
      "description": "0 none, 1 source (Wikidata or DBpedia date), 2 artist-derived, 3 inferred."
     },
     {
      "name": "flags",
      "dtype": "uint8",
-     "byteOffset": 767240,
-     "length": 33358,
+     "byteOffset": 1110348,
+     "length": 48276,
      "shape": [
-      33358
+      48276
      ],
      "description": "Bit 0: genre with no genre-to-genre edge (placed on the island)."
     },
     {
      "name": "depth",
      "dtype": "uint8",
-     "byteOffset": 800600,
-     "length": 33358,
+     "byteOffset": 1158624,
+     "length": 48276,
      "shape": [
-      33358
+      48276
      ],
      "description": "Spanning-tree depth of a genre in the hierarchy (root 0), 255 for none."
     },
     {
      "name": "parent",
      "dtype": "int32",
-     "byteOffset": 833960,
-     "length": 33358,
+     "byteOffset": 1206900,
+     "length": 48276,
      "shape": [
-      33358
+      48276
      ],
      "description": "Spanning-tree parent (node index) of a genre, -1 for none."
     },
     {
      "name": "anchor",
      "dtype": "int32",
-     "byteOffset": 967392,
-     "length": 33358,
+     "byteOffset": 1400004,
+     "length": 48276,
      "shape": [
-      33358
+      48276
      ],
      "description": "Primary genre (node index) of an artist, -1 for none (and for every genre)."
     }
@@ -504,18 +504,18 @@
   },
   {
    "name": "edges.bin",
-   "bytes": 819748,
-   "gzipBytes": 183079,
-   "sha256": "3e7b15a5363ecf2a925959fe8dbf40f9e6efc0f257f741143a4895e636277804",
-   "rows": 74522,
+   "bytes": 1060524,
+   "gzipBytes": 229793,
+   "sha256": "c0a28aa4894be45f874f7222e9ce3c7e5cdf6b1fbd51af3818ed965ad16a1028",
+   "rows": 96411,
    "columns": [
     {
      "name": "pairs",
      "dtype": "uint32",
      "byteOffset": 0,
-     "length": 149044,
+     "length": 192822,
      "shape": [
-      74522,
+      96411,
       2
      ],
      "description": "Node index pairs (from, to), older to newer, flattened row-major."
@@ -523,30 +523,30 @@
     {
      "name": "type",
      "dtype": "uint8",
-     "byteOffset": 596176,
-     "length": 74522,
+     "byteOffset": 771288,
+     "length": 96411,
      "shape": [
-      74522
+      96411
      ],
      "description": "Index into edgeTypes."
     },
     {
      "name": "sources",
      "dtype": "uint8",
-     "byteOffset": 670700,
-     "length": 74522,
+     "byteOffset": 867700,
+     "length": 96411,
      "shape": [
-      74522
+      96411
      ],
      "description": "How many source datasets state the edge (1 to 3)."
     },
     {
      "name": "flags",
      "dtype": "uint8",
-     "byteOffset": 745224,
-     "length": 74522,
+     "byteOffset": 964112,
+     "length": 96411,
      "shape": [
-      74522
+      96411
      ],
      "description": "Bit 0: edge belongs to the genre spanning tree."
     }
@@ -554,10 +554,10 @@
   },
   {
    "name": "labels.json",
-   "bytes": 3129918,
-   "gzipBytes": 1501895,
-   "sha256": "b4d0749d3659f80efaf3e1ab2c8a27f47faa52f63962cd0a4255cd98d4a9810c",
-   "rows": 33358
+   "bytes": 4655866,
+   "gzipBytes": 2265555,
+   "sha256": "2eeaa2526f245bb5339d45cda286fea7c8b6f118416d2c05dda33271a6672f4d",
+   "rows": 48276
   }
  ],
  "labels": {
@@ -573,14 +573,16 @@
   "seed": 20261211,
   "layout_iterations": 250,
   "artists": {
-   "artists_total": 53330,
-   "kept": 26709,
-   "kept_by_genre_edge": 26319,
-   "kept_by_influence_only": 390,
-   "dropped": 26621,
+   "artists_total": 68331,
+   "kept": 41627,
+   "kept_by_genre_edge": 41236,
+   "kept_by_influence_only": 391,
+   "dropped": 26704,
    "dropped_flagged_musician_without_edge": 8167,
-   "dropped_on_influence_edge": 1729,
-   "placed_by_influence_neighbours": 390
+   "dropped_on_influence_edge": 1738,
+   "dropped_genre_edge_but_not_a_musician": 84,
+   "family_differs_from_deepest_genre": 5441,
+   "placed_by_influence_neighbours": 391
   },
   "genres": {
    "total": 6649,
@@ -595,20 +597,64 @@
    "by_neighbours": 226
   },
   "artist_year_reasons": {
-   "group_both": 6072,
-   "person_release": 16804,
-   "none": 3440,
-   "group_release_only": 220,
-   "group_release_before_formation": 43,
-   "group_begin_only": 65,
-   "person_release_before_age_10": 65
+   "group_both": 12024,
+   "person_release": 25790,
+   "none": 2963,
+   "person_release_before_age_10": 93,
+   "group_begin_only": 56,
+   "group_release_before_formation": 90,
+   "group_release_only": 611
   },
   "genre_cloud": {
-   "giant_component": 5826,
-   "satellite_components": 11,
-   "satellite_genres": 34,
-   "isolated_island": 789
+   "copied_from_previous_bundle": true
   },
-  "release_group_counts_available": true
- }
+  "release_group_counts_available": true,
+  "pool": {
+   "items": 93797,
+   "items_sharing_an_id": 7,
+   "already_in_graph": 912,
+   "no_release_group": 19575,
+   "placeholder_or_character": 21,
+   "no_genre_in_graph": 0,
+   "admissible": 73282,
+   "admitted": 15000,
+   "limit": 15000
+  },
+  "aliases": {
+   "candidates_musicbrainz": 7332,
+   "dropped_same_as_primary": 26606,
+   "dropped_collides_with_other_primary": 1232,
+   "dropped_too_short": 48,
+   "dropped_duplicate": 6215,
+   "candidates_credit": 15079,
+   "candidates_leader": 439,
+   "candidates_wikidata": 60530,
+   "dropped_claimed_by_several_artists": 251,
+   "dropped_over_per_artist_limit": 1775,
+   "kept": 46982,
+   "kept_wikidata": 33867,
+   "kept_musicbrainz": 5394,
+   "kept_credit": 7348,
+   "kept_leader": 373,
+   "wikidata_aliases_available": true
+  }
+ },
+ "optionalFiles": [
+  {
+   "name": "aliases.json",
+   "bytes": 1225231,
+   "gzipBytes": 440405,
+   "sha256": "d47be8992fc22ef8423c079c13aaea4798fd1263dbcaab8ae3b7ab0708d9e9a4",
+   "rows": 46982,
+   "bundle": {
+    "key": "911b8381c7b070ff",
+    "sha256": {
+     "nodes.bin": "5403532fc4bccbc7fbe944124913f855cdf2cb209119bec63a3725d28fa8ad17",
+     "edges.bin": "c0a28aa4894be45f874f7222e9ce3c7e5cdf6b1fbd51af3818ed965ad16a1028",
+     "labels.json": "2eeaa2526f245bb5339d45cda286fea7c8b6f118416d2c05dda33271a6672f4d"
+    }
+   },
+   "description": "Alternative artist names: normalised alias to artist node index. Load lazily, only after labels.json, and only when `bundle.key` matches this bundle."
+  }
+ ]
 }

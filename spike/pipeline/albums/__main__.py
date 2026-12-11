@@ -1,4 +1,4 @@
-"""python -m pipeline.albums [--bundle DIR] [--out DIR] [--sample N] [--seed S]
+"""python -m pipeline.albums [--bundle DIR] [--out DIR] [--limit N] [--sample N] [--seed S]
 
 Reads the bundle in ../app/public/data and the MusicBrainz tables in data/parquet, writes
 albums/albums.json and albums/albums.manifest.json next to the bundle and refreshes the albums
@@ -23,6 +23,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(prog="pipeline.albums")
     ap.add_argument("--bundle", type=Path, default=DEFAULT_BUNDLE)
     ap.add_argument("--out", type=Path, default=None, help="default: <bundle>/albums")
+    ap.add_argument("--limit", type=int, default=selection.ARTIST_LIMIT,
+                    help="build albums for this many of the most notable artists (default 5000)")
     ap.add_argument("--sample", type=int, default=0, help="print this many random artists with their albums")
     ap.add_argument("--seed", type=int, default=1)
     args = ap.parse_args()
@@ -30,7 +32,7 @@ def main() -> int:
         raise SystemExit("data/parquet is missing: run `python -I pipeline/dump.py convert` first")
 
     t0 = time.time()
-    sel = selection.load(args.bundle)
+    sel = selection.load(args.bundle, args.limit)
     per_slot, stats = source.read_groups(sel.mbids)
     result = build.assemble(sel, per_slot)
     manifest = output.write(result, sel, args.bundle, args.out or args.bundle / "albums")

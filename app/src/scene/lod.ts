@@ -41,3 +41,11 @@ export function labelBudget(zoom: number): number {
 export function rankFade(r: number, share: number): number {
   return 1 - smooth(share - 0.04, share + 0.01, r);
 }
+
+/**
+ * The rank cut-offs must not hide a node the "Your listening" lens has marked as listened (`listened` is 0..1, see
+ * `listenedAmount`): the larger of the two wins. The node and pick shaders do the same with `rankVisible`.
+ */
+export function rankWithListening(rankFactor: number, listened: number): number {
+  return Math.max(rankFactor, clamp01(listened));
+}

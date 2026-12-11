@@ -1,5 +1,5 @@
 import { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
-import { CameraRig } from '../controls/cameraRig';
+import { CameraRig, targetBelow } from '../controls/cameraRig';
 import { attachPointerControls } from '../controls/pointer';
 import type { Graph } from '../data/graph';
 import { Probe } from '../debug/probe';
@@ -344,9 +344,12 @@ export class MapScene {
     return v.z < 1 && v.z > -1;
   }
 
+  /** Centres the node on the view. The camera stays well above a node lifted by its era, so it is neither behind the lens nor off the screen. */
   flyToNode(i: number, distance?: number): void {
-    const d = distance ?? Math.min(this.rig.distance, this.fitDistance * 0.2);
-    this.rig.flyTo(this.graph.nodes.x[i] as number, this.graph.nodes.y[i] as number, d);
+    const height = (this.graph.nodes.z[i] as number) * Z_SCALE;
+    const d = Math.max(distance ?? Math.min(this.rig.distance, this.fitDistance * 0.2), height * 2.2);
+    const t = targetBelow(this.graph.nodes.x[i] as number, this.graph.nodes.y[i] as number, height, this.rig.tilt, this.rig.yaw);
+    this.rig.flyTo(t.x, t.y, d);
   }
 
   resize(): void {

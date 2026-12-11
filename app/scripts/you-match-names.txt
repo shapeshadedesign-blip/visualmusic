@@ -1,0 +1,552 @@
+# Names as a streaming service would print them, for the matching check (scripts/you-match-check.mjs). One per line.
+# rock and punk
+The Beatles
+The Rolling Stones
+Led Zeppelin
+Pink Floyd
+The Who
+Queen
+David Bowie
+AC/DC
+Black Sabbath
+Deep Purple
+The Doors
+Jimi Hendrix
+Fleetwood Mac
+Eagles
+Bob Dylan
+Neil Young
+Bruce Springsteen
+The Kinks
+The Beach Boys
+Creedence Clearwater Revival
+Lynyrd Skynyrd
+ZZ Top
+Aerosmith
+KISS
+Van Halen
+Rush
+Yes
+Genesis
+King Crimson
+Jethro Tull
+Supertramp
+Dire Straits
+Elton John
+Billy Joel
+Tom Petty and the Heartbreakers
+R.E.M.
+U2
+The Cure
+Joy Division
+New Order
+The Smiths
+Depeche Mode
+Talking Heads
+Television
+Ramones
+The Clash
+Sex Pistols
+Buzzcocks
+The Stooges
+The Velvet Underground
+Patti Smith
+Pixies
+Sonic Youth
+Nirvana
+Pearl Jam
+Soundgarden
+Alice In Chains
+The Smashing Pumpkins
+Radiohead
+Oasis
+Blur
+Pulp
+Suede
+The Stone Roses
+My Bloody Valentine
+Slowdive
+Arctic Monkeys
+The Strokes
+The White Stripes
+Interpol
+Yeah Yeah Yeahs
+Arcade Fire
+Vampire Weekend
+Tame Impala
+Foo Fighters
+Green Day
+blink-182
+Weezer
+Red Hot Chili Peppers
+Rage Against The Machine
+Tool
+System Of A Down
+Linkin Park
+Muse
+Coldplay
+Placebo
+Queens of the Stone Age
+The Black Keys
+Kings of Leon
+Wilco
+Pavement
+Built to Spill
+Modest Mouse
+Neutral Milk Hotel
+Fugazi
+Minor Threat
+Black Flag
+Dead Kennedys
+Bad Brains
+Misfits
+Elvis Presley
+Chuck Berry
+Little Richard
+Buddy Holly
+Jerry Lee Lewis
+Bo Diddley
+The Animals
+The Byrds
+Cream
+Traffic
+Pixies
+Television
+The Replacements
+Hüsker Dü
+Dinosaur Jr.
+Guided by Voices
+Belle and Sebastian
+Franz Ferdinand
+Kaiser Chiefs
+Bloc Party
+The Libertines
+Editors
+Elbow
+Snow Patrol
+Keane
+Travis
+Stereophonics
+Manic Street Preachers
+Super Furry Animals
+Spiritualized
+Primal Scream
+The Verve
+Ride
+Lush
+Cocteau Twins
+Siouxsie and the Banshees
+Bauhaus
+Echo & the Bunnymen
+Gang of Four
+Wire
+Mission of Burma
+# metal
+Metallica
+Iron Maiden
+Judas Priest
+Motörhead
+Slayer
+Megadeth
+Anthrax
+Pantera
+Sepultura
+Slipknot
+Mötley Crüe
+Mayhem
+Burzum
+Emperor
+Opeth
+Gojira
+Mastodon
+Dream Theater
+Dio
+Ozzy Osbourne
+Scorpions
+Helloween
+Blind Guardian
+Cannibal Corpse
+Death
+Morbid Angel
+Carcass
+Napalm Death
+Sunn O)))
+Electric Wizard
+Sleep
+Converge
+Ghost
+Rammstein
+# pop
+Madonna
+Michael Jackson
+Prince
+Whitney Houston
+Mariah Carey
+Céline Dion
+Britney Spears
+Beyoncé
+Rihanna
+Lady Gaga
+Katy Perry
+Taylor Swift
+Ariana Grande
+Billie Eilish
+Dua Lipa
+Ed Sheeran
+Adele
+Bruno Mars
+The Weeknd
+Justin Bieber
+Harry Styles
+Olivia Rodrigo
+Lorde
+Sia
+ABBA
+Bee Gees
+Spice Girls
+Backstreet Boys
+*NSYNC
+Take That
+Kylie Minogue
+Cher
+Tina Turner
+Cyndi Lauper
+Duran Duran
+Wham!
+George Michael
+Pet Shop Boys
+Eurythmics
+Culture Club
+a-ha
+Roxette
+Ace of Base
+Robyn
+Carly Rae Jepsen
+Charli xcx
+Sabrina Carpenter
+Shakira
+P!nk
+Kate Bush
+Elton John
+Phil Collins
+Sting
+The Police
+Paul McCartney
+John Lennon
+George Harrison
+Ringo Starr
+Frank Sinatra
+Nat King Cole
+Ray Charles
+Tony Bennett
+Bing Crosby
+Dean Martin
+# hip-hop
+Run-D.M.C.
+Public Enemy
+N.W.A
+A Tribe Called Quest
+De La Soul
+Wu-Tang Clan
+Nas
+JAY-Z
+The Notorious B.I.G.
+2Pac
+Eminem
+Dr. Dre
+Snoop Dogg
+OutKast
+Kanye West
+Kendrick Lamar
+Drake
+Missy Elliott
+Lauryn Hill
+Lil Wayne
+Travis Scott
+Tyler, The Creator
+MF DOOM
+Madvillain
+Busta Rhymes
+Ice Cube
+LL COOL J
+Beastie Boys
+Cypress Hill
+Gang Starr
+Mobb Deep
+Migos
+Cardi B
+Nicki Minaj
+J. Cole
+Childish Gambino
+Run The Jewels
+Danny Brown
+Flying Lotus
+# soul, funk, R&B
+James Brown
+Aretha Franklin
+Otis Redding
+Marvin Gaye
+Stevie Wonder
+Al Green
+Curtis Mayfield
+Sly & The Family Stone
+Parliament
+Funkadelic
+Earth, Wind & Fire
+Isaac Hayes
+Sam Cooke
+Etta James
+Barry White
+Donna Summer
+Chaka Khan
+D'Angelo
+Erykah Badu
+Frank Ocean
+SZA
+Alicia Keys
+Usher
+Janet Jackson
+Luther Vandross
+Gladys Knight & The Pips
+The Supremes
+The Temptations
+Four Tops
+Bill Withers
+# jazz and blues
+Miles Davis
+John Coltrane
+Duke Ellington
+Louis Armstrong
+Billie Holiday
+Ella Fitzgerald
+Nina Simone
+Charlie Parker
+Thelonious Monk
+Dizzy Gillespie
+Charles Mingus
+Herbie Hancock
+Bill Evans
+Dave Brubeck
+Sonny Rollins
+Art Blakey & The Jazz Messengers
+Ornette Coleman
+Chet Baker
+Count Basie
+Sun Ra
+Pat Metheny
+Weather Report
+Muddy Waters
+B.B. King
+Howlin' Wolf
+John Lee Hooker
+Robert Johnson
+Stevie Ray Vaughan
+Buddy Guy
+Albert King
+Bessie Smith
+Sarah Vaughan
+Wynton Marsalis
+Kamasi Washington
+# country and folk
+Johnny Cash
+Hank Williams
+Dolly Parton
+Willie Nelson
+Waylon Jennings
+Patsy Cline
+Loretta Lynn
+Merle Haggard
+Kenny Rogers
+Garth Brooks
+Shania Twain
+Alison Krauss
+Emmylou Harris
+Townes Van Zandt
+Gram Parsons
+Woody Guthrie
+Pete Seeger
+Joan Baez
+Joni Mitchell
+Leonard Cohen
+Nick Drake
+Simon & Garfunkel
+Fleet Foxes
+Bon Iver
+Sufjan Stevens
+Mumford & Sons
+Iron & Wine
+Bob Marley & The Wailers
+# electronic and dance
+Kraftwerk
+Daft Punk
+Aphex Twin
+Brian Eno
+Tangerine Dream
+Jean-Michel Jarre
+Moby
+The Chemical Brothers
+The Prodigy
+Underworld
+Orbital
+Massive Attack
+Portishead
+Burial
+Boards of Canada
+Autechre
+Squarepusher
+Four Tet
+Bonobo
+Fatboy Slim
+Justice
+deadmau5
+Skrillex
+Calvin Harris
+Avicii
+David Guetta
+Swedish House Mafia
+Disclosure
+Jamie xx
+Caribou
+LCD Soundsystem
+Röyksopp
+Air
+Todd Terje
+Carl Cox
+Giorgio Moroder
+Frankie Knuckles
+Moodymann
+Jeff Mills
+Richie Hawtin
+Ryuichi Sakamoto
+Yellow Magic Orchestra
+Holly Herndon
+SOPHIE
+Arca
+Oneohtrix Point Never
+Grimes
+# classical and film
+Johann Sebastian Bach
+Wolfgang Amadeus Mozart
+Ludwig van Beethoven
+Frédéric Chopin
+Franz Schubert
+Claude Debussy
+Erik Satie
+Igor Stravinsky
+Sergei Rachmaninoff
+Pyotr Ilyich Tchaikovsky
+Antonio Vivaldi
+George Frideric Handel
+Johannes Brahms
+Gustav Mahler
+Maurice Ravel
+Philip Glass
+Steve Reich
+Arvo Pärt
+John Cage
+Karlheinz Stockhausen
+Giuseppe Verdi
+Giacomo Puccini
+Richard Wagner
+Joseph Haydn
+Franz Liszt
+Dmitri Shostakovich
+Sergei Prokofiev
+Béla Bartók
+Henryk Górecki
+Max Richter
+Ludovico Einaudi
+Ennio Morricone
+John Williams
+Hans Zimmer
+Yo-Yo Ma
+Glenn Gould
+Maria Callas
+Luciano Pavarotti
+Andrea Bocelli
+# world, Latin, reggae
+Fela Kuti
+King Sunny Adé
+Ali Farka Touré
+Tinariwen
+Youssou N'Dour
+Salif Keita
+Miriam Makeba
+Hugh Masekela
+Ladysmith Black Mambazo
+Femi Kuti
+Burna Boy
+Wizkid
+Ravi Shankar
+A. R. Rahman
+Nusrat Fateh Ali Khan
+Fairuz
+Umm Kulthum
+Cesária Évora
+Amália Rodrigues
+Mariza
+Buena Vista Social Club
+Celia Cruz
+Tito Puente
+Héctor Lavoe
+Rubén Blades
+Carlos Gardel
+Astor Piazzolla
+Mercedes Sosa
+Violeta Parra
+João Gilberto
+Antônio Carlos Jobim
+Caetano Veloso
+Gilberto Gil
+Elis Regina
+Jorge Ben Jor
+Bad Bunny
+J Balvin
+Selena
+Juan Gabriel
+Vicente Fernández
+Los Lobos
+Santana
+Manu Chao
+Gipsy Kings
+Paco de Lucía
+Camarón de la Isla
+Rosalía
+Peter Tosh
+Jimmy Cliff
+Burning Spear
+Lee "Scratch" Perry
+King Tubby
+Toots and the Maytals
+Sean Paul
+Shaggy
+Sigur Rós
+Björk
+Of Monsters and Men
+Ólafur Arnalds
+Jóhann Jóhannsson
+BTS
+BLACKPINK
+PSY
+Hikaru Utada
+Perfume
+BABYMETAL
+Madredeus
+Dulce Pontes
+Xutos & Pontapés
+José Afonso
+Carlos Paredes
+Rui Veloso
+Serge Gainsbourg
+Édith Piaf
+Jacques Brel
+Charles Aznavour
+Françoise Hardy
+Stromae
+Can
+Neu!
+Faust
+Amon Düül II
+Nena
+Falco
+Europe

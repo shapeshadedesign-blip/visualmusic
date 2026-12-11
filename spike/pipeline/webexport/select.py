@@ -5,14 +5,20 @@ from collections import defaultdict
 
 GENRE_GENRE_TYPES = ("subclass", "subgenre", "stylistic_origin", "derivative", "fusion")
 # MusicBrainz artist type ids: 1 Person, 2 Group, 3 Other, 4 Character, 5 Orchestra, 6 Choir.
-CHARACTER = 4
+PERSON, CHARACTER = 1, 4
 
 
-def is_musician(node: dict, has_genre: bool) -> bool:
-    """A genre edge is the strongest evidence. Without one the Wikidata musician flag is not
-    enough on its own (it holds for writers and painters who also composed), so it must come
-    with a release on MusicBrainz and a type that is not a fictional character."""
+def is_musician(node: dict, has_genre: bool, occupation_known: bool = False) -> bool:
+    """A music genre (Wikidata P136) is strong evidence, but on its own it also holds for poets
+    and actors who once sang. When the graph records the Wikidata occupation
+    (`occupation_known`), a person with a genre and neither a musician occupation nor a single
+    release on MusicBrainz is not kept. Without a genre the Wikidata musician flag is not enough
+    either (it holds for writers and painters who also composed): it must come with a release on
+    MusicBrainz and a type that is not a fictional character."""
     if has_genre:
+        if occupation_known and node.get("mb_artist_type") == PERSON \
+                and not node.get("occupation_musician") and node.get("first_release_year") is None:
+            return False
         return True
     if not node.get("musician") or node.get("mb_artist_type") == CHARACTER:
         return False
@@ -32,7 +38,8 @@ def select_artists(artists: dict[str, dict], genre_ids: set[str], edges: list[di
         elif e["type"] == "influence" and e["from"] in artists and e["to"] in artists:
             influence[e["from"]].add(e["to"])
             influence[e["to"]].add(e["from"])
-    musician = {a for a, n in artists.items() if is_musician(n, a in with_genre)}
+    known = any("occupation_musician" in n for n in artists.values())
+    musician = {a for a, n in artists.items() if is_musician(n, a in with_genre, known)}
     kept = {a for a in musician
             if a in with_genre or any(b in musician for b in influence.get(a, ()))}
     by_genre = kept & with_genre
@@ -44,5 +51,6 @@ def select_artists(artists: dict[str, dict], genre_ids: set[str], edges: list[di
             1 for a, n in artists.items() if a not in kept and n.get("musician")
             and a not in with_genre and not influence.get(a)),
         "dropped_on_influence_edge": sum(1 for a in artists if a not in kept and influence.get(a)),
+        "dropped_genre_edge_but_not_a_musician": len(with_genre - musician),
     }
     return kept, report

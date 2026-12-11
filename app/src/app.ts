@@ -4,7 +4,8 @@ import { fetchLabels, LabelStore } from './data/labels';
 import { generateStress, syntheticLabels } from './data/stress';
 import type { RawBundle } from './data/types';
 import { KIND_ARTIST, KIND_GENRE, NODE_FLAG_ISLAND } from './data/types';
-import { LENSES, familyLens } from './lenses/lens';
+import { LENSES, familyLens, type Lens } from './lenses/lens';
+import { YOU_LENS_ID } from './lenses/youIds';
 import { ListenHost } from './listen/host';
 import { PlatformPreference, browserLocalStorage } from './listen/preference';
 import { familyPalette } from './lenses/palette';
@@ -19,6 +20,7 @@ import { h, rgbCss } from './ui/dom';
 import { createHud } from './ui/hud';
 import { Readout } from './ui/readout';
 import { Scrubber } from './ui/scrubber';
+import { YouHost } from './yourmusic/host';
 import { Search } from './ui/search';
 
 const BASE = `${import.meta.env.BASE_URL}data/`;
@@ -161,15 +163,23 @@ function mount(root: HTMLElement, graph: Graph, params: Params): void {
     },
   });
 
+  // The "Your listening" lens exists only while data is loaded; the colour lens used before it is what the layer toggle returns to.
+  let youLens: Lens | null = null;
+  let lensBeforeYou = familyLens.id;
+  function applyLens(id: string): void {
+    const lens = id === YOU_LENS_ID ? youLens : LENSES.find((l) => l.id === id);
+    if (!lens) return;
+    if (id !== YOU_LENS_ID) lensBeforeYou = id;
+    state.lens = id;
+    scene.setLens(lens);
+    controls.setLegend(lens, graph);
+    controls.setLens(id);
+    you.layerChanged();
+  }
+
   const about = createAbout(graph.manifest, synthetic);
   const controls = createControlsPanel(graph, LENSES, state, {
-    onLens: (id) => {
-      const lens = LENSES.find((l) => l.id === id);
-      if (!lens) return;
-      state.lens = id;
-      scene.setLens(lens);
-      controls.setLegend(lens, graph);
-    },
+    onLens: (id) => applyLens(id),
     onQuality: (q) => scene.setQuality((state.quality = q)),
     onBloom: (on) => scene.setBloom((state.bloom = on)),
     onMono: (on) => {
@@ -189,7 +199,32 @@ function mount(root: HTMLElement, graph: Graph, params: Params): void {
       scene.setEdgeTypeOn(t, on);
     },
     onAbout: () => about.open(),
+    onYouOpen: (opener) => you.open(opener),
+    onYouLayer: (on) => applyLens(on ? YOU_LENS_ID : lensBeforeYou),
+    onYouDelete: () => you.deleteData(),
   }, pref);
+
+  const you = new YouHost({
+    graph,
+    names,
+    stage,
+    controls,
+    readout,
+    setYouLens: (lens) => {
+      const showing = state.lens === YOU_LENS_ID;
+      youLens = lens;
+      // New data while the layer is showing rebuilds it once; no data takes the layer off.
+      if (showing) applyLens(lens ? YOU_LENS_ID : lensBeforeYou);
+    },
+    layerOn: () => state.lens === YOU_LENS_ID,
+    setLayer: (on) => applyLens(on ? YOU_LENS_ID : lensBeforeYou),
+    reveal: (i) => reveal(i),
+    onLayout: () => {
+      panelRects.refresh();
+      labelLayer.invalidate();
+    },
+  });
+  controls.setYouAvailable(!synthetic);
 
   const search = new Search(names, {
     describe: (i) => `${graph.nodes.kind[i] === KIND_ARTIST ? 'Artist' : 'Genre'}, ${graph.manifest.families[graph.nodes.family[i] as number]?.name ?? ''}`,
@@ -213,8 +248,9 @@ function mount(root: HTMLElement, graph: Graph, params: Params): void {
 
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      // The about dialog closes itself; Escape closes the listen dock before it clears the selection.
-      if (document.querySelector('dialog[open]')) return;
+      // A modal dialog (About) closes itself. The non-modal Your music panel handles Escape when focus is inside it and stops it there.
+      // Escape closes the listen dock before it clears the selection.
+      if (document.querySelector('dialog[open]:modal')) return;
       if (!listen.closeDock() && selected !== null) select(null);
     } else if (e.key === '/' && document.activeElement?.tagName !== 'INPUT') {
       e.preventDefault();
@@ -225,5 +261,12 @@ function mount(root: HTMLElement, graph: Graph, params: Params): void {
   // Names are only needed for labels and search; fetch them once the first frame is up.
   const idle = (window as unknown as { requestIdleCallback?: (fn: () => void) => void }).requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 400));
   idle(() => void names.load());
-  if (params.debug) (window as unknown as { __mv: unknown }).__mv = { scene, graph, select, scrubber, names, labelLayer, profile: installProfiler(scene) };
+  // Totals the visitor chose to keep on this device are looked for only after the map has drawn.
+  if (!synthetic) requestAnimationFrame(() => requestAnimationFrame(() => idle(() => void you.checkStored().catch((err: unknown) => console.warn('[music-visual] Stored listening could not be checked.', err)))));
+  if (params.debug) {
+    const mv = { scene, graph, select, scrubber, names, labelLayer, profile: installProfiler(scene), you: undefined as unknown };
+    (window as unknown as { __mv: unknown }).__mv = mv;
+    // The importer matches against real artist names, so it is not offered on the synthetic stress map; its code loads separately.
+    if (!synthetic) void import('./you/debug').then((m) => (mv.you = m.createYouDebug(graph, names)));
+  }
 }

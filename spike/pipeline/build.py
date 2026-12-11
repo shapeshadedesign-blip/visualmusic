@@ -193,6 +193,7 @@ def add_artist_activity(g: Graph, activity: dict[str, dict], facts: dict) -> dic
     """Attach MusicBrainz begin/end years and first release year to existing artist nodes
     (matched on MBID). Returns node id -> activity for the genre dating."""
     found: dict[str, dict] = {}
+    from_mb = 0
     for node in g.nodes.values():
         if node["type"] != "artist":
             continue
@@ -200,6 +201,14 @@ def add_artist_activity(g: Graph, activity: dict[str, dict], facts: dict) -> dic
         if act is None:
             continue
         found[node["id"]] = act
+        name = act.get("name")
+        if name and not node.get("label"):
+            # Wikidata keeps the name of many famous artists as a language-neutral (mul) label
+            # and no English one; the MusicBrainz name is the same string.
+            node["label"], node["label_source"] = name, "musicbrainz"
+            from_mb += 1
+        elif name and name != node["label"]:
+            node["mb_name"] = name
         for key, field in (("begin_year", "begin"), ("end_year", "end"),
                            ("first_release_year", "first_release"), ("mb_artist_type", "type")):
             value = act.get(field)
@@ -213,7 +222,8 @@ def add_artist_activity(g: Graph, activity: dict[str, dict], facts: dict) -> dic
     facts["artist_activity"] = {
         "artists": artists, "matched": len(found),
         "with_begin": sum(1 for a in found.values() if a["begin"] is not None),
-        "with_first_release": sum(1 for a in found.values() if a["first_release"] is not None)}
+        "with_first_release": sum(1 for a in found.values() if a["first_release"] is not None),
+        "labels_from_musicbrainz": from_mb}
     return found
 
 
@@ -340,7 +350,20 @@ def assign_dates(g: Graph, *candidate_maps: dict[str, list]) -> None:
 
 # --- artists -----------------------------------------------------------------
 
-def add_artists(g: Graph, wd: dict, facts: dict) -> None:
+# English Wikidata labels with a typo, by item; each was checked against the MusicBrainz name. A rule would also
+# rewrite the many labels that differ legitimately (initials, transliterations), so the few typos are listed.
+LABEL_FIXES = {"Q29564107": "Billie Eilish", "Q99479445": "ENHYPEN", "Q18710983": "Nina Sublatti"}
+
+
+def pick_mbid(mbids: set[str], activity: dict[str, dict]) -> str:
+    """One Wikidata item can carry several MusicBrainz ids (an artist and its alias entries, or
+    a duplicate that was never merged). The one with the most release groups is the real artist;
+    ties and ids the dump does not know go by the sorted id, so the choice is stable."""
+    return min(sorted(mbids), key=lambda m: (-((activity.get(m) or {}).get("release_groups") or 0), m))
+
+
+def add_artists(g: Graph, wd: dict, facts: dict, activity: dict[str, dict] | None = None) -> None:
+    activity = activity or {}
     mbid_of: dict[str, set[str]] = defaultdict(set)
     sitelinks: dict[str, int] = {}
     for row in wd["notable"]:
@@ -362,14 +385,31 @@ def add_artists(g: Graph, wd: dict, facts: dict) -> None:
         else:
             attrs[q]["genres"].add(row["v"].removeprefix(WD))
     artist_of_qid: dict[str, str] = {}
+    several = 0
+    # Two Wikidata items can carry the same MusicBrainz id: a duplicate item, or a wrong link (the item
+    # of a physicist holding the id of a rock musician). They collapse into one artist whose name and
+    # sitelinks come from the item with music evidence (a music genre, then a musician occupation), then
+    # the most sitelinks (ties: the lower QID), not from whichever QID sorts first; genres and flags are
+    # the union of the items.
+    group: dict[str, list[str]] = defaultdict(list)
     for q in sorted(mbid_of):
-        first = sorted(mbid_of[q])[0]
-        # Two Wikidata items sharing one MusicBrainz ID collapse into one artist.
+        group[pick_mbid(mbid_of[q], activity)].append(q)
+    collapsed = 0
+    for first in sorted(group):
+        qs = group[first]
+        q = min(qs, key=lambda x: (not attrs[x]["genres"], not attrs[x].get("musician"),
+                                   -(sitelinks.get(x) or 0), x))
+        others = sorted(set().union(*(mbid_of[x] for x in qs)) - {first})
+        several += bool(others)
+        collapsed += len(qs) - 1
         node_id = f"artist:mb:{first}"
-        node = g.add_node(node_id, "artist", "wikidata", qid=q, mbid=first,
-                          label=attrs[q].get("label"), sitelinks=sitelinks.get(q),
-                          musician=bool(attrs[q].get("musician") or attrs[q]["genres"]))
-        artist_of_qid[q] = node["id"]
+        occupation = any(attrs[x].get("musician") for x in qs)
+        node = g.add_node(node_id, "artist", "wikidata", qid=q, mbid=first, mbid_alt=others or None,
+                          label=LABEL_FIXES.get(q, attrs[q].get("label")), sitelinks=sitelinks.get(q),
+                          musician=bool(occupation or any(attrs[x]["genres"] for x in qs)),
+                          occupation_musician=True if occupation else None)
+        for x in qs:
+            artist_of_qid[x] = node["id"]
     n_genre_edges = 0
     for q, a in attrs.items():
         for genre_q in sorted(a["genres"]):
@@ -382,13 +422,14 @@ def add_artists(g: Graph, wd: dict, facts: dict) -> None:
                    artist_of_qid[row["a"].removeprefix(WD)], "wikidata", "P737")
     facts["artist_universe"] = {
         "notable_rows_sitelinks_ge": 10, "notable_artists": len({r["a"] for r in wd["notable"]}),
-        "influence_edge_rows": len(wd["artist_edges"]), "artist_nodes": len(artist_of_qid)}
+        "influence_edge_rows": len(wd["artist_edges"]), "artist_nodes": len(artist_of_qid),
+        "with_several_mbids": several, "items_collapsed_into_another": collapsed}
 
 
 # --- output ------------------------------------------------------------------
 
-def write_outputs(g: Graph, facts: dict, status: dict) -> None:
-    OUT.mkdir(exist_ok=True)
+def write_outputs(g: Graph, facts: dict, status: dict, out: Path = OUT) -> None:
+    out.mkdir(parents=True, exist_ok=True)
     nodes = sorted(g.nodes.values(), key=lambda n: n["id"])
     edges = sorted(g.edges.values(), key=lambda e: (e["type"], e["from"], e["to"]))
     meta = {
@@ -401,36 +442,37 @@ def write_outputs(g: Graph, facts: dict, status: dict) -> None:
                         "MusicBrainz core data CC0. No MusicBrainz tags or ratings included.",
         "counts": {"nodes": len(nodes), "edges": len(edges)},
     }
-    (OUT / "graph.json").write_text(
+    (out / "graph.json").write_text(
         json.dumps({"meta": meta, "nodes": nodes, "edges": edges}, ensure_ascii=False,
                    separators=(",", ":")))
     # Genre-only subgraph for the static viewer (the full file is ~25 MB).
     genre_ids = {n["id"] for n in nodes if n["type"] == "genre"}
     genre_edges = [e for e in edges if e["from"] in genre_ids and e["to"] in genre_ids
                    and e["type"] != "artist_genre"]
-    (OUT / "graph_genres.json").write_text(json.dumps(
+    (out / "graph_genres.json").write_text(json.dumps(
         {"meta": meta, "nodes": [n for n in nodes if n["id"] in genre_ids], "edges": genre_edges},
         ensure_ascii=False, separators=(",", ":")))
     facts["dropped"] = dict(g.dropped)
-    (OUT / "facts.json").write_text(json.dumps(facts, indent=1, ensure_ascii=False, sort_keys=True))
-    _write_parquet(nodes, edges)
+    (out / "facts.json").write_text(json.dumps(facts, indent=1, ensure_ascii=False, sort_keys=True))
+    _write_parquet(nodes, edges, out)
 
 
-def _write_parquet(nodes: list[dict], edges: list[dict]) -> None:
+def _write_parquet(nodes: list[dict], edges: list[dict], out: Path) -> None:
     import duckdb
-    tmp_nodes, tmp_edges = OUT / "_nodes.ndjson", OUT / "_edges.ndjson"
+    tmp_nodes, tmp_edges = out / "_nodes.ndjson", out / "_edges.ndjson"
     tmp_nodes.write_text("\n".join(json.dumps(n, ensure_ascii=False) for n in nodes))
     tmp_edges.write_text("\n".join(json.dumps(e, ensure_ascii=False) for e in edges))
     con = duckdb.connect()
     # sample_size=-1 so rare keys (e.g. mbid on few genres) are not missed by inference.
     for name, src in (("nodes", tmp_nodes), ("edges", tmp_edges)):
         con.execute(f"COPY (SELECT * FROM read_json_auto('{src}', format='newline_delimited', "
-                    f"sample_size=-1)) TO '{OUT / (name + '.parquet')}' (FORMAT parquet)")
+                    f"sample_size=-1)) TO '{out / (name + '.parquet')}' (FORMAT parquet)")
     tmp_nodes.unlink()
     tmp_edges.unlink()
 
 
-def build_all(raw: dict, status: dict) -> int:
+def build_all(raw: dict, status: dict, out: Path = OUT, report: bool = True) -> int:
+    """`out` and `report=False` let a trial build write somewhere else and leave REPORT.md alone."""
     from .report import write_report
     g = Graph()
     facts: dict = {"sources_present": sorted(raw)}
@@ -448,19 +490,21 @@ def build_all(raw: dict, status: dict) -> int:
     facts["musicbrainz_dump"] = dump.meta() if has_dump else None
     if has_dump and "musicbrainz" in raw:
         add_musicbrainz_relations(g, dump.genre_relations(), facts)
+    activity = dump.artist_activity() if has_dump else {}
     if "wikidata" in raw:
-        add_artists(g, raw["wikidata"], facts)
+        add_artists(g, raw["wikidata"], facts, activity)
     mb_dates: dict = {}
     naive: dict = {}
     supported: dict = {}
     if has_dump and "wikidata" in raw:
-        found = add_artist_activity(g, dump.artist_activity(), facts)
+        found = add_artist_activity(g, activity, facts)
         mb_dates, naive, supported = mb_genre_date_candidates(g, found, facts)
     assign_dates(g, wd_dates, db_dates, mb_dates)
     if "genre_dating" in facts:
         evaluate_mb_dates(g, naive, supported, facts)
     check_graph(g.nodes, list(g.edges.values()))
-    write_outputs(g, facts, status)
-    write_report()
-    print(f"graph: {len(g.nodes)} nodes, {len(g.edges)} edges -> {OUT / 'graph.json'}")
+    write_outputs(g, facts, status, out)
+    if report:
+        write_report()
+    print(f"graph: {len(g.nodes)} nodes, {len(g.edges)} edges -> {out / 'graph.json'}")
     return 0

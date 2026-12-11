@@ -6,19 +6,19 @@
   "manifest": "manifest.json",
   "format": "music-visual-bundle",
   "formatVersion": 1,
-  "generatedAt": "2026-12-11T12:21:04+00:00",
+  "generatedAt": "2026-12-11T15:26:49+00:00",
   "seed": 20261211,
   "counts": {
-   "nodes": 33358,
+   "nodes": 48276,
    "genres": 6649,
-   "artists": 26709
+   "artists": 41627
   },
   "sha256": {
-   "nodes.bin": "375989262d2909aae8ebe9a70a18fd92182a9dd83693a13d751564af44a6ce94",
-   "edges.bin": "3e7b15a5363ecf2a925959fe8dbf40f9e6efc0f257f741143a4895e636277804",
-   "labels.json": "b4d0749d3659f80efaf3e1ab2c8a27f47faa52f63962cd0a4255cd98d4a9810c"
+   "nodes.bin": "5403532fc4bccbc7fbe944124913f855cdf2cb209119bec63a3725d28fa8ad17",
+   "edges.bin": "c0a28aa4894be45f874f7222e9ce3c7e5cdf6b1fbd51af3818ed965ad16a1028",
+   "labels.json": "2eeaa2526f245bb5339d45cda286fea7c8b6f118416d2c05dda33271a6672f4d"
   },
-  "key": "6927d7e6e65d7d41"
+  "key": "911b8381c7b070ff"
  },
  "nodeOrder": {
   "artistFirstNode": 6649,
@@ -45,50 +45,50 @@
   "youtube"
  ],
  "counts": {
-  "albums": 27311,
-  "artistsWithAlbums": 4982,
-  "genresWithStartHere": 873
+  "albums": 27393,
+  "artistsWithAlbums": 4989,
+  "genresWithStartHere": 872
  },
  "coverage": {
   "artists": 5000,
-  "artistsWithAlbums": 4982,
-  "artistsWithEpsOnly": 31,
-  "albums": 27311,
-  "albumLinks": 28430,
-  "genresWithExampleArtists": 874,
-  "genresWithStartHere": 873,
-  "withBarcode": 23744,
-  "withBarcodeShare": 0.8694,
-  "withYear": 27220,
+  "artistsWithAlbums": 4989,
+  "artistsWithEpsOnly": 27,
+  "albums": 27393,
+  "albumLinks": 28514,
+  "genresWithExampleArtists": 873,
+  "genresWithStartHere": 872,
+  "withBarcode": 23872,
+  "withBarcodeShare": 0.8715,
+  "withYear": 27307,
   "withPlatformId": {
-   "spotify": 18688,
-   "apple": 19239,
-   "tidal": 9988,
-   "youtube": 1291
+   "spotify": 18825,
+   "apple": 19334,
+   "tidal": 10088,
+   "youtube": 1334
   },
   "withPlatformIdShare": {
-   "spotify": 0.6843,
-   "apple": 0.7044,
-   "tidal": 0.3657,
-   "youtube": 0.0473
+   "spotify": 0.6872,
+   "apple": 0.7058,
+   "tidal": 0.3683,
+   "youtube": 0.0487
   },
-  "withNoPlatformId": 4710,
-  "withNoPlatformIdShare": 0.1725,
-  "needAppleLookupByBarcode": 5426,
-  "noAppleIdAndNoBarcode": 2646,
+  "withNoPlatformId": 4650,
+  "withNoPlatformIdShare": 0.1698,
+  "needAppleLookupByBarcode": 5452,
+  "noAppleIdAndNoBarcode": 2607,
   "titleGuessedSecondaryType": {
    "compilation": 57,
    "soundtrack": 29,
-   "remix": 38,
+   "remix": 37,
    "live": 76
   }
  },
  "files": [
   {
    "name": "albums.json",
-   "bytes": 3556559,
-   "gzipBytes": 1672305,
-   "sha256": "a5399b8e6f9e5155027887a4a6d3f7293665f3406f7ac5f934d8513e1785b66d"
+   "bytes": 3569824,
+   "gzipBytes": 1679231,
+   "sha256": "e4143d7e1939ed2d9e53573479e4b323e24ffe32fe7b2a89abcab54623b0031b"
   }
  ]
 }

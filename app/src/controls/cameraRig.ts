@@ -10,6 +10,16 @@ export interface RigLimits {
 const GROUND = new Plane(new Vector3(0, 0, 1), 0);
 
 /**
+ * Where to put the ground target so that a point lifted to `height` above the ground (the era axis lifts nodes by
+ * z times Z_SCALE) sits on the view axis, at the middle of the view. Aiming at the node's own x and y instead leaves
+ * a late-era node far above the middle of the screen, and off it altogether at close range.
+ */
+export function targetBelow(x: number, y: number, height: number, tilt: number, yaw: number): { x: number; y: number } {
+  const shift = height * Math.tan(tilt);
+  return { x: x - shift * Math.sin(yaw), y: y + shift * Math.cos(yaw) };
+}
+
+/**
  * Camera state for a map viewed mostly from above: a target on the ground plane, a distance, and a
  * limited tilt and yaw. Zoom eases towards its goal and keeps the point under the cursor fixed.
  */

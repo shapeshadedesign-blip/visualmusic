@@ -9,7 +9,8 @@ from pathlib import Path
 
 import numpy as np
 
-from . import binfile, bundle as bmod, checks, years
+from . import aliases as alias_mod, binfile, bundle as bmod, checks, years
+from .names import normalise_name
 
 ATTRIBUTION = ("Contains data from MusicBrainz (CC0), Wikidata (CC0) and DBpedia and Wikipedia "
                "(CC BY-SA); the merged graph is shared under CC BY-SA.")
@@ -31,7 +32,7 @@ NODE_COLUMNS = (
     ("size", "float32", "Notability 0..1, log scaled; comparable within a kind only."),
     ("year", "int16", "Display year, or -32768 for none; see yearKind for how reliable it is."),
     ("degree", "uint16", "Number of edges in this bundle that touch the node (clipped at 65535)."),
-    ("family", "uint8", "Index into families. Artists inherit the family of their primary genre."),
+    ("family", "uint8", "Index into families. An artist takes the family its genres vote for (see Families)."),
     ("kind", "uint8", "0 genre, 1 artist. Genres come first, then artists."),
     ("yearKind", "uint8", "0 none, 1 source (Wikidata or DBpedia date), 2 artist-derived, 3 inferred."),
     ("flags", "uint8", "Bit 0: genre with no genre-to-genre edge (placed on the island)."),
@@ -45,7 +46,29 @@ def _gz(data: bytes) -> int:
     return len(gzip.compress(data, 9, mtime=0))
 
 
-def write(b: bmod.Bundle, out_dir: Path, source_meta: dict, extra: dict) -> dict:
+BUNDLE_FILES = ("nodes.bin", "edges.bin", "labels.json")
+
+
+def bundle_fingerprint(sums: dict[str, str]) -> dict:
+    """Same shape and key as the albums manifest's `bundle`: a short hash over the three file checksums."""
+    key = hashlib.sha256("\n".join(f"{n}:{sums[n]}" for n in BUNDLE_FILES).encode()).hexdigest()[:16]
+    return {"key": key, "sha256": {n: sums[n] for n in BUNDLE_FILES}}
+
+
+def read_positions(bundle_dir: Path) -> dict[str, tuple[float, float]]:
+    """Genre id -> (x, y) of an existing bundle, to keep the genre layout when only artists change."""
+    m = json.loads((bundle_dir / "manifest.json").read_text())
+    files = {f["name"]: f for f in m["files"]}
+    nodes = (bundle_dir / "nodes.bin").read_bytes()
+    cols = {c["name"]: binfile.unpack(nodes, c) for c in files["nodes.bin"]["columns"]}
+    ids = json.loads((bundle_dir / "labels.json").read_text())["ids"]
+    g = m["counts"]["genres"]
+    return {ids[i]: (float(cols["x"][i]), float(cols["y"][i])) for i in range(g)}
+
+
+def write(b: bmod.Bundle, out_dir: Path, source_meta: dict, extra: dict,
+          aliases: tuple[dict[str, int], dict] | None = None) -> dict:
+    """Writes the bundle; `aliases` is (key -> artist node index, report) for the optional aliases.json."""
     out_dir.mkdir(parents=True, exist_ok=True)
     n, g = len(b.ids), b.n_genres
     checks.check_arrays(b.ids, g, b.cols, b.edges, b.edge_type, b.edge_sources, b.edge_flags,
@@ -120,6 +143,20 @@ def write(b: bmod.Bundle, out_dir: Path, source_meta: dict, extra: dict) -> dict
         manifest["files"].append({"name": name, "bytes": len(blob), "gzipBytes": _gz(blob),
                                   "sha256": hashlib.sha256(blob).hexdigest(), "rows": rows,
                                   **({"columns": entries} if entries else {})})
+    manifest["optionalFiles"] = []
+    stale = out_dir / "aliases.json"
+    if aliases is None and stale.exists():
+        stale.unlink()  # never leave an alias table that belongs to another bundle
+    if aliases is not None:
+        table, alias_report = aliases
+        fingerprint = bundle_fingerprint({f["name"]: f["sha256"] for f in manifest["files"]})
+        blob = alias_mod.dumps(alias_mod.document(table, fingerprint, alias_report))
+        stale.write_bytes(blob)
+        manifest["optionalFiles"].append({
+            "name": "aliases.json", "bytes": len(blob), "gzipBytes": _gz(blob),
+            "sha256": hashlib.sha256(blob).hexdigest(), "rows": len(table), "bundle": fingerprint,
+            "description": "Alternative artist names: normalised alias to artist node index. Load lazily, "
+                           "only after labels.json, and only when `bundle.key` matches this bundle."})
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False))
     (out_dir / "README.md").write_text(readme(manifest))
     verify(out_dir)
@@ -144,6 +181,19 @@ def verify(out_dir: Path) -> None:
     checks.check_arrays(lab["ids"], m["counts"]["genres"], cols, ecols["pairs"], ecols["type"],
                         ecols["sources"], ecols["flags"], len(m["families"]), len(m["edgeTypes"]))
     assert len(ecols["type"]) == m["counts"]["edges"]
+    for f in m.get("optionalFiles", []):
+        blob = (out_dir / f["name"]).read_bytes()
+        assert hashlib.sha256(blob).hexdigest() == f["sha256"], f"{f['name']} checksum differs"
+        assert f["bundle"] == bundle_fingerprint({x["name"]: x["sha256"] for x in m["files"]}), \
+            f"{f['name']} belongs to another bundle"
+        if f["name"] == "aliases.json":
+            doc = json.loads(blob)
+            first = m["counts"]["genres"]
+            assert doc["keys"] == sorted(set(doc["keys"])), "alias keys are not sorted and unique"
+            assert len(doc["keys"]) == len(doc["nodes"]) == doc["count"] == f["rows"]
+            assert all(first <= k < n for k in doc["nodes"]), "alias points at a non-artist node"
+            primary = {normalise_name(x) for x in lab["labels"][first:]}
+            assert not primary & set(doc["keys"]), "an alias equals the primary name of an artist"
 
 
 def _table(headers: list[str], rows: list[list]) -> str:
@@ -169,6 +219,8 @@ def readme(m: dict) -> str:
     ycov = _table(["Kind of node", *[k["name"] for k in m["yearKinds"]]],
                   [[kind, *[f"{v:,}" for v in cov.values()]] for kind, cov in m["yearCoverage"].items()])
     c, z = m["counts"], m["zMap"]
+    optional = _optional_files(m)
+    artists_text = _artists_section(m)
     return f"""# Music Visual data bundle
 
 {m['attribution']}
@@ -179,7 +231,7 @@ Written by `python -m pipeline.webexport` in `spike/`. Generated {m['generatedAt
 ## Files
 
 {sizes}
-
+{optional[0]}
 All numbers are little-endian. Every column starts at a multiple of 4 bytes, so a browser can view a
 column without copying, for example
 `new Float32Array(buffer, col.byteOffset, col.length)` (use `Int32Array`, `Uint16Array` and so on to
@@ -212,6 +264,7 @@ then `from`, then `to`.
 date). A pair held by both `subclass` and `subgenre` is flagged once, on the `subclass` edge. The same
 tree is in `nodes.parent` and `nodes.depth`.
 
+{artists_text}
 ## Families
 
 Genres belong to the family of their nearest non-geographic ancestor (hops over all parent edges, ties
@@ -219,6 +272,13 @@ broken by the order of the list in `pipeline/webexport/families.py`). "music of 
 genres that have only geographic ancestors go to Regional and world. Genres with no hierarchy edge take
 the weighted majority family of their linked genres. Hues are suggestions, 0 to 360, stepped around
 the map so that neighbours differ; Other has none (draw it grey).
+
+An artist takes the family its genres vote for. Each genre of the artist (Wikidata P136) votes for its
+own family with weight ln(1 + centrality), where centrality is the genre's number of linked genres plus 0.3
+per artist in the bundle; the family with the largest total wins, ties go to the earlier listed family, and
+Other wins only when no genre has a real family. The artist is drawn around its primary genre (`anchor`):
+the deepest genre of the tree inside the winning family, the rarest among equals. An artist with no
+genre edge takes the majority family of its influence neighbours, else Other.
 
 {fams}
 
@@ -240,7 +300,70 @@ a separate disc to its right (`flags` bit 0), so the renderer can hide or label 
 
 Bounding box: min {m['bbox']['min']}, max {m['bbox']['max']}.
 
-## Licence
+{optional[1]}## Licence
 
 {m['attribution']}
+"""
+
+
+def _optional_files(m: dict) -> tuple[str, str]:
+    """(rows for the file section, the aliases section) of the README."""
+    files = m.get("optionalFiles", [])
+    if not files:
+        return "", ""
+    f = files[0]
+    table = _table(["Optional file", "Bytes", "Gzip bytes", "Rows"],
+                   [[x["name"], f"{x['bytes']:,}", f"{x['gzipBytes']:,}", f"{x['rows']:,}"] for x in files])
+    rep = m["report"].get("aliases", {})
+    kept = ", ".join(f"{k.removeprefix('kept_')} {v:,}" for k, v in sorted(rep.items())
+                     if k.startswith("kept_"))
+    dropped = ", ".join(f"{k.removeprefix('dropped_').replace('_', ' ')} {v:,}" for k, v in sorted(rep.items())
+                        if k.startswith("dropped_"))
+    section = f"""## Aliases (optional file)
+
+`aliases.json` is not needed to draw the map: load it only when names are matched (the "Your music" import),
+after `labels.json`. It is one JSON object, `format` "{alias_mod.FORMAT}", `formatVersion` {alias_mod.FORMAT_VERSION}, with
+`bundle` (the same `key` and `sha256` shape as the albums manifest: if `bundle.key` differs from the bundle in
+use, ignore the file), `keys` (sorted alias keys) and `nodes` (the artist node index of each key, same length).
+A key is a name normalised exactly like the app's `normaliseName` (`app/src/you/normalize.ts`; the Python port
+is `pipeline/webexport/names.py`, both checked against `tests/fixtures/normalize_cases.json`). Look a name up
+after normalising it; try the primary names first, then the aliases. An alias never equals the primary name
+of any artist, and each key names exactly one artist.
+
+Sources: Wikidata English and language-neutral aliases, the MusicBrainz name when it differs from the label, the
+names of other MusicBrainz ids on the same Wikidata item, names credited to the artist on at least two MusicBrainz
+credits (billing strings naming several artists are skipped), and "<leader> & The <band>" artists resolved to
+the leader. Kept {rep.get('kept', 0):,} ({kept}); dropped: {dropped}.
+
+"""
+    return "\n" + table + "\n", section
+
+
+def _artists_section(m: dict) -> str:
+    rep = m["report"]
+    a, pool = rep.get("artists", {}), rep.get("pool")
+    extra = ""
+    if pool:
+        extra = (f"- Extra candidates: Wikidata artists with 1 to 9 sitelinks that have a MusicBrainz id and a music "
+                 f"genre (P136), at least one MusicBrainz release group (Album, EP or Single), no character type "
+                 f"and no placeholder name. {pool['admissible']:,} qualified; the {pool['admitted']:,} most notable "
+                 f"by the score below are in the bundle (`pipeline/webexport/pool.py`).\n")
+    return f"""## Artists
+
+An artist is in the bundle when it is a musician and has a genre edge to a genre node (Wikidata P136) or an
+influence edge to another musician. MusicBrainz offers no open artist-to-genre relationship in the tables used
+(tags are non-commercial and not used), so P136 is the only genre source.
+
+- Base candidates: every Wikidata artist with a MusicBrainz id and at least 10 sitelinks, plus every artist on a
+  Wikidata influenced-by edge between two MusicBrainz-linked artists.
+{extra}- Musician filter: an artist with a genre edge passes, except a person with no Wikidata musician occupation and
+  no MusicBrainz release ({a.get('dropped_genre_edge_but_not_a_musician', 0):,} dropped: poets, actors, athletes). Without a genre
+  edge the artist needs the occupation flag (or a group instance), a release and a type other than character.
+- Notability, which orders the artists and sizes them: 0.55 ln(1 + sitelinks) / ln(401) + 0.25 ln(1 + release
+  groups) / ln(501) + 0.2 ln(1 + influence links) / ln(81), computed offline from Wikidata and the MusicBrainz tables.
+- Name: the Wikidata English label; when Wikidata has none (it keeps many famous names as a language-neutral label
+  only) the MusicBrainz name. When one Wikidata item carries several MusicBrainz ids, the id with the most release
+  groups is the artist's id.
+- Kept: {a.get('kept', 0):,} artists ({a.get('kept_by_genre_edge', 0):,} by a genre edge, {a.get('kept_by_influence_only', 0):,} by influence only).
+  Left out: {a.get('dropped_flagged_musician_without_edge', 0):,} flagged musicians with neither edge.
 """

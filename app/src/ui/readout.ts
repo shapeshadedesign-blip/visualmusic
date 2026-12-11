@@ -26,10 +26,27 @@ export function yearText(year: number, kind: number, noYear: number, effYear: nu
   return { value: String(year), reliability, note };
 }
 
+/** The "You" block of the selection panel: plain rows, and optionally a few artists to jump to. */
+export interface YouBlock {
+  rows: [label: string, value: string][];
+  /** For a genre: the visitor's top artists in it. */
+  artists?: { node: number; name: string; value: string }[];
+  artistsHeading?: string;
+  note?: string;
+}
+
+/** Supplies the "You" block for a node, or null when there is nothing to say; set once data is loaded. */
+export interface YouProvider {
+  block(node: number): YouBlock | null;
+  pick(node: number): void;
+}
+
 /** The selection panel: name, kind, family, year and how far to trust it, degree and counts per edge type. */
 export class Readout {
   readonly el: HTMLElement;
   private readonly body: HTMLElement;
+  private you: YouProvider | null = null;
+  private current: number | null = null;
 
   constructor(private readonly g: Graph, private readonly nameOf: (i: number) => string | null, private readonly familyColour: (i: number) => string, onClose: () => void, private readonly extra?: HTMLElement) {
     const close = h('button', { type: 'button', class: 'icon-button', 'aria-label': 'Clear selection', text: 'Clear' });
@@ -38,7 +55,37 @@ export class Readout {
     this.el = h('aside', { class: 'panel readout', 'aria-label': 'Selected node', 'aria-live': 'polite', hidden: true }, h('div', { class: 'panel-head' }, h('span', { class: 'panel-title', text: 'Selection' }), close), this.body);
   }
 
+  /** Adds the "You" block to every selection (or removes it for null); the shown selection is redrawn. */
+  setYou(provider: YouProvider | null): void {
+    this.you = provider;
+    if (this.current !== null) this.show(this.current);
+  }
+
+  private youBlock(i: number): Node | null {
+    const b = this.you?.block(i);
+    if (!b) return null;
+    const rows = h('dl', { class: 'kv' });
+    for (const [k, v] of b.rows) rows.append(h('dt', { text: k }), h('dd', { text: v }));
+    const pick = this.you as YouProvider;
+    const artists = b.artists?.length
+      ? h(
+          'div', {},
+          h('h5', { text: b.artistsHeading ?? 'Your artists' }),
+          h(
+            'ol', { class: 'you-artists' },
+            ...b.artists.map((a) => {
+              const btn = h('button', { type: 'button', class: 'album' }, h('span', { class: 'album-main' }, h('span', { class: 'album-title', text: a.name }), h('span', { class: 'album-year', text: a.value })));
+              btn.addEventListener('click', () => pick.pick(a.node));
+              return h('li', {}, btn);
+            }),
+          ),
+        )
+      : null;
+    return h('section', { class: 'you-block', 'aria-label': 'Your listening' }, h('h4', { text: 'You' }), rows, artists, b.note ? h('p', { class: 'note', text: b.note }) : null);
+  }
+
   show(i: number | null): void {
+    this.current = i;
     this.el.hidden = i === null;
     if (i === null) return;
     const g = this.g;
@@ -60,6 +107,7 @@ export class Readout {
     counts.forEach((c, t) => {
       if (c > 0) edgeList.append(h('dt', { text: EDGE_TYPE_NAMES[t] ?? String(t) }), h('dd', { text: c.toLocaleString('en-GB') }));
     });
-    this.body.replaceChildren(h('h3', { class: 'node-name', text: name ?? `Node ${i}` }), list, ...(this.extra ? [this.extra] : []), h('h4', { text: 'Connections by type' }), edgeList);
+    const you = this.youBlock(i);
+    this.body.replaceChildren(h('h3', { class: 'node-name', text: name ?? `Node ${i}` }), list, ...(you ? [you] : []), ...(this.extra ? [this.extra] : []), h('h4', { text: 'Connections by type' }), edgeList);
   }
 }

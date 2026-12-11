@@ -242,13 +242,13 @@ def genre_relations() -> list[dict]:
 
 
 def artist_activity() -> dict[str, dict]:
-    """gid -> begin/end year, artist type id, first release year."""
+    """gid -> name, begin/end year, artist type id, first release year, release group count."""
     con = duckdb.connect()
     rows = con.execute(f"""SELECT gid::VARCHAR, begin_date_year, end_date_year, type,
-                                  first_release_year, release_groups
+                                  first_release_year, release_groups, name
                            FROM read_parquet('{PARQUET / 'artist_activity.parquet'}')""").fetchall()
-    return {g: {"begin": b, "end": e, "type": t, "first_release": f, "release_groups": n}
-            for g, b, e, t, f, n in rows}
+    return {g: {"begin": b, "end": e, "type": t, "first_release": f, "release_groups": n, "name": nm}
+            for g, b, e, t, f, n, nm in rows}
 
 
 if __name__ == "__main__":

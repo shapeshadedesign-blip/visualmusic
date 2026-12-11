@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { labelBudget, lodFor, rankFade } from './lod';
+import { listenedAmount } from '../lenses/youScale';
+import { labelBudget, lodFor, rankFade, rankWithListening } from './lod';
 
 describe('level of detail by zoom', () => {
   it('shows more genres and artists as the camera comes closer', () => {
@@ -38,5 +39,18 @@ describe('level of detail by zoom', () => {
     expect(rankFade(0.6, 0.5)).toBe(0);
     expect(rankFade(0.5, 0.5)).toBeGreaterThan(0);
     expect(rankFade(0.5, 0.5)).toBeLessThan(1);
+  });
+});
+
+describe('level of detail with the listening lens on', () => {
+  it('keeps a listened node fully visible past the rank cut-off, at overview zoom', () => {
+    const lod = lodFor(1, 33000);
+    const farRank = rankFade(0.97, lod.artistShare);
+    expect(farRank).toBe(0);
+    expect(rankWithListening(farRank, listenedAmount(0.3))).toBe(1);
+  });
+  it('leaves a node that is not listened to the ordinary cut-off', () => {
+    expect(rankWithListening(0, 0)).toBe(0);
+    expect(rankWithListening(0.6, 0)).toBe(0.6);
   });
 });

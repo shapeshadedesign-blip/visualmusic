@@ -7,6 +7,7 @@ and world family. Pure functions over ids and label maps.
 """
 from __future__ import annotations
 
+import math
 import re
 from collections import defaultdict
 
@@ -156,3 +157,23 @@ def assign_families(genre_ids: list[str], labels: dict[str, str], dag_parents: d
     for g in genre_ids:
         fam.setdefault(g, other)
     return fam, stats
+
+
+def genre_weight(score: float) -> float:
+    """How much a genre says about an artist's family: its centrality (genre-to-genre links plus
+    a share of its artists), log scaled so a huge genre does not drown the specific ones."""
+    return math.log1p(max(score, 0.0))
+
+
+def artist_family(votes: list[tuple[int, float]], other: int) -> int | None:
+    """Family of an artist from its genres: `votes` holds (family index, genre weight) per genre.
+    The family with the largest total weight wins (ties: the earlier listed family). The Other
+    family only wins when no genre has a real family. None when there are no votes."""
+    total: dict[int, float] = defaultdict(float)
+    for fam, w in votes:
+        total[fam] += w
+    real = {f: w for f, w in total.items() if f != other}
+    pool = real or total
+    if not pool:
+        return None
+    return min(pool, key=lambda f: (-pool[f], f))

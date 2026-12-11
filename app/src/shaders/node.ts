@@ -25,8 +25,14 @@ void main() {
   if (m.a > 0.5 && uHideIsland > 0.5) fade = 0.0;
   float state = floor(texelFetch(uState, tc, 0).r * 255.0 + 0.5);
 
-  float lod = rankVisible(id, kind);
-  float a = fade * lod * yearKindFactor(m.b) * (kind < 0.5 ? 0.55 : 0.12) * uNodeGain * (kind < 0.5 ? 1.0 : uDust);
+  vec4 c4 = nodeCol4(tc);
+  float yb = youBoost(c4);
+  float yl = youListened(yb);
+  // A listened node is never cut by level of detail and is not faint dust, whatever its rank.
+  float lod = max(rankVisible(id, kind), yl);
+  float base = kind < 0.5 ? 0.55 : mix(0.12, YOU_ARTIST_BASE, yl);
+  float a = fade * lod * yearKindFactor(m.b) * base * uNodeGain * (kind < 0.5 ? 1.0 : mix(uDust, 1.0, yl));
+  a *= (1.0 + YOU_GAIN * yb) * mix(1.0, YOU_DIM, youDim(c4));
   float scale = 1.0;
   float hot = 1.0;
   if (uHasSel > 0.5) {
@@ -39,7 +45,8 @@ void main() {
 
   vec4 mv = modelViewMatrix * vec4(layered(p), 1.0);
   float pxPerUnit = uViewport.y * 0.5 * uProjY / -mv.z;
-  float r = nodeRadius(kind, p.w, pxPerUnit) * scale;
+  float r = nodeRadius(kind, p.w, pxPerUnit) * (1.0 + YOU_SIZE * yb) * scale;
+  r = max(r, yl * (YOU_MIN_PX + YOU_MIN_PX_GAIN * yb) * uPxRatio);
   if (uHasSel > 0.5 && state > 0.5) r = max(r, (state > 1.5 ? 4.5 : (kind < 0.5 ? 2.4 : 1.4)) * uPxRatio);
   // The glow sprite is capped in pixels: a few huge hubs would otherwise overdraw thousands of pixels each.
   float extent = min(r * 2.4, 24.0 * uPxRatio);
@@ -47,7 +54,7 @@ void main() {
   clip.xy += position.xy * extent * uPxToNdc * clip.w;
   gl_Position = clip;
 
-  vec3 col = nodeColour(tc);
+  vec3 col = c4.rgb;
   float luma = dot(col, vec3(0.3, 0.59, 0.11));
   col = mix(col, vec3(0.5 + 0.5 * luma), uMono);
   vUv = position.xy;
@@ -89,11 +96,12 @@ void main() {
   float kind = m.g;
   float fade = timeFade(m.r);
   if (m.a > 0.5 && uHideIsland > 0.5) fade = 0.0;
-  if (fade < 0.2 || (rankVisible(id, kind) < 0.5 && texelFetch(uState, tc, 0).r < 0.001)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  float yb = youBoost(nodeCol4(tc));
+  if (fade < 0.2 || (max(rankVisible(id, kind), youListened(yb)) < 0.5 && texelFetch(uState, tc, 0).r < 0.001)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
 
   vec4 mv = modelViewMatrix * vec4(layered(p), 1.0);
   float pxPerUnit = uViewport.y * 0.5 * uProjY / -mv.z;
-  float r = max(nodeRadius(kind, p.w, pxPerUnit), (kind < 0.5 ? 7.0 : 4.5) * uPxRatio);
+  float r = max(nodeRadius(kind, p.w, pxPerUnit) * (1.0 + YOU_SIZE * yb), (kind < 0.5 ? 7.0 : 4.5) * uPxRatio);
   vec4 clip = projectionMatrix * mv;
   clip.xy += position.xy * r * uPxToNdc * clip.w;
   gl_Position = clip;

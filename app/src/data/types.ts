@@ -17,6 +17,18 @@ export interface FileMeta {
   columns?: ColumnMeta[];
 }
 
+/** A file the app may fetch on demand; the main files above are the only ones it needs to draw the map. */
+export interface OptionalFileMeta {
+  name: string;
+  bytes: number;
+  gzipBytes: number;
+  sha256: string;
+  rows: number;
+  /** The bundle this file was built for: a short key and the checksums of nodes.bin, edges.bin and labels.json. */
+  bundle: { key: string; sha256: Record<string, string> };
+  description: string;
+}
+
 export interface FamilyMeta {
   index: number;
   name: string;
@@ -46,6 +58,8 @@ export interface Manifest {
   bbox: { min: [number, number, number]; max: [number, number, number]; genreCloudRadius: number };
   zMap: { floorYear: number; preYear: number; postYear: number; preShare: number; span: number };
   files: FileMeta[];
+  /** Files fetched only when a feature needs them (for example alternative artist names). Absent in older bundles. */
+  optionalFiles?: OptionalFileMeta[];
 }
 
 export interface NodeColumns {

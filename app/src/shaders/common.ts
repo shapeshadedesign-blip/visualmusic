@@ -1,3 +1,8 @@
+import { YOU } from '../lenses/youScale';
+
+/** GLSL float literal: a whole number needs its decimal point. */
+const f = (n: number): string => (Number.isInteger(n) ? n.toFixed(1) : String(n));
+
 /** GLSL shared by the node, edge and pick programs: node data is read from textures by node index. */
 export const COMMON = /* glsl */ `
 uniform sampler2D uPos;    // x, y, z, size
@@ -26,9 +31,27 @@ ivec2 texel(int i) { return ivec2(i % uTexW, i / uTexW); }
 
 float timeFade(float t) { return clamp(1.0 - (t - uCutoffT) / uFadeT, 0.0, 1.0); }
 
-vec3 nodeColour(ivec2 tc) {
-  return mix(texelFetch(uColA, tc, 0).rgb, texelFetch(uColB, tc, 0).rgb, uMix);
+// Colour and emphasis code (alpha) of a node, cross-faded between the two lenses.
+vec4 nodeCol4(ivec2 tc) {
+  return mix(texelFetch(uColA, tc, 0), texelFetch(uColB, tc, 0), uMix);
 }
+
+vec3 nodeColour(ivec2 tc) { return nodeCol4(tc).rgb; }
+
+// "Your listening" lens. The alpha byte is an emphasis code: ${f(YOU.neutral)} = none, above = listened, below = dimmed.
+// The same arithmetic is in lenses/youScale.ts, which the tests cover; the constants come from there.
+const float YOU_GAIN = ${f(YOU.gain)};
+const float YOU_SIZE = ${f(YOU.sizeGain)};
+const float YOU_DIM = ${f(YOU.dim)};
+const float YOU_EDGE_DIM = ${f(YOU.edgeDim)};
+const float YOU_ARTIST_BASE = ${f(YOU.artistBase)};
+const float YOU_MIN_PX = ${f(YOU.minPx)};
+const float YOU_MIN_PX_GAIN = ${f(YOU.minPxGain)};
+
+float youBoost(vec4 c) { return clamp((c.a * 255.0 - ${f(YOU.neutral)}) / ${f(YOU.boostSteps)}, 0.0, 1.0); }
+float youDim(vec4 c) { return clamp((${f(YOU.neutral)} - c.a * 255.0) / ${f(YOU.neutral)}, 0.0, 1.0); }
+// How fully a node counts as listened: such a node ignores the level-of-detail cut-offs and the artist dust.
+float youListened(float boost) { return clamp(boost * ${f(YOU.listenedRamp)}, 0.0, 1.0); }
 
 // 1 while the node's rank within its kind is inside the drawn share, fading to 0 just beyond it.
 float rankVisible(int id, float kind) {

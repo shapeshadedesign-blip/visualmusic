@@ -2,6 +2,7 @@ import type { Graph } from '../data/graph';
 import { yearToT } from '../data/years';
 import { rampAt, type RGB } from './color';
 import { familyPalette } from './palette';
+import { YOU } from './youScale';
 
 /** A lens maps a node to a colour. Later lenses (platform categories) implement the same interface. */
 export interface Lens {
@@ -11,6 +12,13 @@ export interface Lens {
   prepare(graph: Graph): (node: number, out: RGB) => void;
   /** Legend entries for the interface. */
   legend(graph: Graph): { label: string; colour: RGB; at?: number }[];
+  /**
+   * Optional: the per-node emphasis code written to the alpha byte of the colour textures (see youScale). A lens
+   * without it leaves every node neutral.
+   */
+  prepareEmphasis?(graph: Graph): (node: number) => number;
+  /** Optional line under the legend. */
+  note?: string;
 }
 
 /** Colour stops by year. Most nodes are from 1950 on, so the ramp spends most of its range there. */
@@ -68,15 +76,16 @@ export const eraLens: Lens = {
 
 export const LENSES: Lens[] = [familyLens, eraLens];
 
-/** Writes RGBA8 colours (alpha 255) for every node; this is the only per-node colour work, run on lens change. */
+/** Writes RGBA8 colours for every node (alpha is the emphasis code, neutral unless the lens sets it); this is the only per-node colour work, run on lens change. */
 export function fillColours(lens: Lens, g: Graph, out: Uint8Array): void {
   const f = lens.prepare(g);
+  const emphasis = lens.prepareEmphasis?.(g);
   const c: RGB = [0, 0, 0];
   for (let i = 0; i < g.count; i++) {
     f(i, c);
     out[4 * i] = Math.round(c[0] * 255);
     out[4 * i + 1] = Math.round(c[1] * 255);
     out[4 * i + 2] = Math.round(c[2] * 255);
-    out[4 * i + 3] = 255;
+    out[4 * i + 3] = emphasis ? emphasis(i) : YOU.neutral;
   }
 }

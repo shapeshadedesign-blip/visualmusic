@@ -39,6 +39,8 @@ void main() {
   vec4 pb = texelFetch(uPos, texel(ib), 0);
   vec4 ma = texelFetch(uMeta, texel(ia), 0);
   vec4 mb = texelFetch(uMeta, texel(ib), 0);
+  vec4 ca4 = nodeCol4(texel(ia));
+  vec4 cb4 = nodeCol4(texel(ib));
   float fade = timeFade(max(ma.r, mb.r));
   float a = style.y * on * fade;
   vec3 A = layered(pa);
@@ -52,8 +54,10 @@ void main() {
   a *= uEdgeGain * uEdgeDensity;
   if (ty == 6) a *= uArtistInf;
   if (uHasSel > 0.5) a *= uDimEdges;
-  // Level of detail: an edge needs both ends drawn, and short ones only pile up as haze.
-  a *= rankVisible(ia, ma.g) * rankVisible(ib, mb.g);
+  // Level of detail: an edge needs both ends drawn, and short ones only pile up as haze. A listened end counts as drawn.
+  // With the listening lens on, an edge fades unless one of its ends is listened.
+  a *= max(rankVisible(ia, ma.g), youListened(youBoost(ca4))) * max(rankVisible(ib, mb.g), youListened(youBoost(cb4)));
+  a *= mix(1.0, YOU_EDGE_DIM, min(youDim(ca4), youDim(cb4)));
   a *= smoothstep(uMinEdgePx, uMinEdgePx * 2.0 + 3.0, lenPx);
   // Long arcs carry the web and read as hairlines; short ones stay faint.
   a *= mix(0.5, 1.7, smoothstep(10.0, 260.0, lenPx));
@@ -66,9 +70,7 @@ void main() {
   vec3 P = mix(mix(A, C, t), mix(C, B, t), t);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(P, 1.0);
 
-  vec3 ca = nodeColour(texel(ia));
-  vec3 cb = nodeColour(texel(ib));
-  vec3 col = mix(ca, cb, smoothstep(0.0, 1.0, t));
+  vec3 col = mix(ca4.rgb, cb4.rgb, smoothstep(0.0, 1.0, t));
   float mid = sin(3.14159 * t);
   col = mix(col, vec3(1.0), style.w * (0.35 + 0.65 * mid));
   float luma = dot(col, vec3(0.3, 0.59, 0.11));

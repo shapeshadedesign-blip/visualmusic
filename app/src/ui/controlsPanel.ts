@@ -6,6 +6,7 @@ import { h, rgbCss, svgNS } from './dom';
 import { PLATFORMS } from '../listen/platforms';
 import type { PlatformPreference } from '../listen/preference';
 import { segmented, segmentedControl } from './segmented';
+import { YOU_LENS_ID, YOU_LENS_LABEL } from '../lenses/youIds';
 import type { Quality } from '../scene/governor';
 
 export interface ControlsState {
@@ -25,6 +26,19 @@ export interface ControlsHandlers {
   onIsland(show: boolean): void;
   onEdgeType(type: number, on: boolean): void;
   onAbout(): void;
+  /** Opens the "Your music" panel; the button is where focus returns on close. */
+  onYouOpen(opener: HTMLElement): void;
+  /** The layer toggle: true switches the colour lens to "Your listening", false returns to the lens used before. */
+  onYouLayer(on: boolean): void;
+  onYouDelete(): void;
+}
+
+/** What the "Your music" section shows once data is loaded. */
+export interface YouControlView {
+  /** For example "12,345 plays, 1,203 artists on the map". */
+  line: string;
+  /** For example "Loaded from this device". */
+  note: string;
 }
 
 function toggle(id: string, label: string, checked: boolean, onChange: (on: boolean) => void, extra?: Node, count?: string): HTMLElement {
@@ -56,6 +70,12 @@ export interface ControlsPanel {
   setLegend(lens: Lens, g: Graph): void;
   /** Hides the platform choice when listening is not available (album data does not fit the bundle). */
   setListening(available: boolean): void;
+  /** Shows the loaded data in the "Your music" section, or the empty entry for null; enables or disables the "Your listening" lens to match. */
+  setYou(view: YouControlView | null): void;
+  /** Hides the whole "Your music" section (the synthetic stress map has no real names to match). */
+  setYouAvailable(available: boolean): void;
+  /** Shows which colour lens is active (the layer toggle follows it). */
+  setLens(id: string): void;
 }
 
 export function createControlsPanel(g: Graph, lenses: Lens[], state: ControlsState, hd: ControlsHandlers, pref: PlatformPreference): ControlsPanel {
@@ -63,7 +83,21 @@ export function createControlsPanel(g: Graph, lenses: Lens[], state: ControlsSta
   let islands = 0;
   for (let i = 0; i < g.count; i++) if (((g.nodes.flags[i] as number) & NODE_FLAG_ISLAND) !== 0) islands++;
 
-  const lensSec = section('Colour by', segmented('Colour lens', lenses.map((l) => ({ id: l.id, label: l.label })), state.lens, hd.onLens), legend);
+  const lensControl = segmentedControl('Colour lens', [...lenses.map((l) => ({ id: l.id, label: l.label })), { id: YOU_LENS_ID, label: YOU_LENS_LABEL }], state.lens, hd.onLens);
+  lensControl.el.classList.add('stack');
+  lensControl.setDisabled(YOU_LENS_ID, true);
+  const lensSec = section('Colour by', lensControl.el, legend);
+
+  const youOpen = h('button', { type: 'button', class: 'link-button', text: 'Add your listening' });
+  youOpen.addEventListener('click', () => hd.onYouOpen(youOpen));
+  const youLine = h('p', { class: 'you-line' });
+  const youNote = h('p', { class: 'note' });
+  const youLayer = toggle('t-you', 'Show on the map', false, hd.onYouLayer);
+  const youLayerInput = youLayer.querySelector('input') as HTMLInputElement;
+  const youDelete = h('button', { type: 'button', class: 'link-button', text: 'Delete my data' });
+  youDelete.addEventListener('click', hd.onYouDelete);
+  const youLoaded = h('div', { class: 'you-loaded', hidden: true }, youLine, youNote, youLayer, h('div', { class: 'you-actions' }, youDelete));
+  const youSec = section('Your music', youOpen, youLoaded);
 
   const platform = segmentedControl('Your platform', PLATFORMS.map((p) => ({ id: p.id, label: p.name })), pref.get() ?? '', (id) => pref.set(id as (typeof PLATFORMS)[number]['id']));
   platform.el.classList.add('grid');
@@ -92,7 +126,7 @@ export function createControlsPanel(g: Graph, lenses: Lens[], state: ControlsSta
   about.addEventListener('click', hd.onAbout);
 
   const collapse = h('button', { type: 'button', class: 'collapse', 'aria-expanded': 'true', 'aria-label': 'Hide controls', text: 'Controls' });
-  const body = h('div', { class: 'panel-body' }, lensSec, platformSec, qualitySec, layers, edgesSec, h('div', { class: 'panel-foot' }, about));
+  const body = h('div', { class: 'panel-body' }, lensSec, youSec, platformSec, qualitySec, layers, edgesSec, h('div', { class: 'panel-foot' }, about));
   collapse.addEventListener('click', () => {
     const open = collapse.getAttribute('aria-expanded') !== 'true';
     collapse.setAttribute('aria-expanded', String(open));
@@ -106,6 +140,22 @@ export function createControlsPanel(g: Graph, lenses: Lens[], state: ControlsSta
     setListening(available) {
       platformSec.hidden = !available;
     },
+    setYouAvailable(available) {
+      youSec.hidden = !available;
+      if (!available) lensControl.setDisabled(YOU_LENS_ID, true);
+    },
+    setYou(view) {
+      youLoaded.hidden = view === null;
+      youOpen.textContent = view === null ? 'Add your listening' : 'Open Your music';
+      lensControl.setDisabled(YOU_LENS_ID, view === null);
+      if (view === null) return;
+      youLine.textContent = view.line;
+      youNote.textContent = view.note;
+    },
+    setLens(id) {
+      lensControl.set(id);
+      youLayerInput.checked = id === YOU_LENS_ID;
+    },
     setLegend(lens, graph) {
       legend.replaceChildren();
       const entries = lens.legend(graph);
@@ -115,6 +165,7 @@ export function createControlsPanel(g: Graph, lenses: Lens[], state: ControlsSta
         legend.append(h('li', { class: 'ramp' }, h('span', { class: 'ramp-bar', style: `background: linear-gradient(90deg, ${stops})` }), h('span', { class: 'ramp-labels' }, ...labelled.map((e) => h('span', { text: e.label, style: `left:${((e.at ?? 0) * 100).toFixed(1)}%` })))));
         return;
       }
+      if (lens.note) legend.append(h('li', { class: 'legend-note', text: lens.note }));
       for (const e of entries) legend.append(h('li', {}, h('span', { class: 'dot', style: `background:${rgbCss(e.colour)}` }), h('span', { text: e.label })));
     },
   };

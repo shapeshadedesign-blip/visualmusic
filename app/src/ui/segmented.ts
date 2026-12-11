@@ -6,7 +6,12 @@ export function segmented(label: string, options: { id: string; label: string }[
 }
 
 /** As `segmented`, plus a setter for when the value changes elsewhere. A value that matches no option leaves none selected but the group reachable by keyboard. */
-export function segmentedControl(label: string, options: { id: string; label: string }[], value: string, onChange: (id: string) => void): { el: HTMLElement; set(id: string): void } {
+export function segmentedControl(
+  label: string,
+  options: { id: string; label: string }[],
+  value: string,
+  onChange: (id: string) => void,
+): { el: HTMLElement; set(id: string): void; setDisabled(id: string, disabled: boolean): void } {
   const root = h('div', { class: 'segmented', role: 'radiogroup', 'aria-label': label });
   const buttons = options.map((o) => {
     const b = h('button', { type: 'button', role: 'radio', 'data-id': o.id, text: o.label });
@@ -29,11 +34,19 @@ export function segmentedControl(label: string, options: { id: string; label: st
     const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
     if (!d) return;
     e.preventDefault();
-    const next = buttons[(i + d + buttons.length) % buttons.length] as HTMLButtonElement;
-    next.focus();
-    next.click();
+    // Disabled options are skipped.
+    for (let step = 1; step <= buttons.length; step++) {
+      const next = buttons[(i + d * step + buttons.length * step) % buttons.length] as HTMLButtonElement;
+      if (next.disabled) continue;
+      next.focus();
+      next.click();
+      return;
+    }
   });
+  const setDisabled = (id: string, disabled: boolean): void => {
+    for (const b of buttons) if (b.dataset.id === id) b.disabled = disabled;
+  };
   root.append(...buttons);
   set(value);
-  return { el: root, set };
+  return { el: root, set, setDisabled };
 }

@@ -46,6 +46,15 @@ class Bundle:
     report: dict = field(default_factory=dict)
 
 
+def artist_score(sitelinks: int | None, release_groups: int, influence_degree: int = 0) -> float:
+    """Notability of an artist from what can be computed offline: Wikipedia footprint (sitelinks),
+    size of the discography on MusicBrainz (Album, EP and Single release groups) and the number of
+    influence links in the bundle. Ranks the artists and admits the extra candidates."""
+    return (0.55 * math.log1p(sitelinks or 0) / math.log1p(400)
+            + 0.25 * math.log1p(release_groups) / math.log1p(500)
+            + 0.2 * math.log1p(influence_degree) / math.log1p(80))
+
+
 def _log_scale(values: np.ndarray) -> np.ndarray:
     v = np.log1p(np.maximum(values, 0).astype(np.float64))
     return (v / v.max() if len(v) and v.max() > 0 else v).astype(np.float32)
@@ -88,7 +97,10 @@ def _components(nodes: list[int], pairs: np.ndarray) -> dict[int, int]:
 
 
 def build(graph: dict, release_groups: dict[str, int] | None = None, seed: int = SEED,
-          iterations: int = 150) -> Bundle:
+          iterations: int = 150, previous: dict[str, tuple[float, float]] | None = None) -> Bundle:
+    """`previous` maps genre ids to the (x, y) of an earlier bundle. When it holds every genre, the
+    genre layout is copied instead of recomputed, so the genres do not move when only the artists
+    change; artists are always placed again."""
     nodes = {n["id"]: n for n in graph["nodes"]}
     edges = graph["edges"]
     genre_ids_all = sorted(i for i, n in nodes.items() if n["type"] == "genre")
@@ -178,12 +190,8 @@ def build(graph: dict, release_groups: dict[str, int] | None = None, seed: int =
             infl_deg[e["to"]] += 1
     rg = release_groups or {}
 
-    def artist_score(a: str) -> float:
-        n = artists_all[a]
-        return (0.55 * math.log1p(n.get("sitelinks") or 0) / math.log1p(400)
-                + 0.25 * math.log1p(rg.get(n["mbid"], 0)) / math.log1p(500)
-                + 0.2 * math.log1p(infl_deg.get(a, 0)) / math.log1p(80))
-    ascore = {a: artist_score(a) for a in kept_artists}
+    ascore = {a: artist_score(artists_all[a].get("sitelinks"), rg.get(artists_all[a]["mbid"], 0),
+                              infl_deg.get(a, 0)) for a in kept_artists}
     artist_order = sorted(kept_artists, key=lambda a: (-ascore[a], a))
     order = genre_order + artist_order
     idx = {i: k for k, i in enumerate(order)}
@@ -218,21 +226,31 @@ def build(graph: dict, release_groups: dict[str, int] | None = None, seed: int =
         if g not in connected:
             flags[idx[g]] |= NODE_FLAG_NO_GENRE_EDGE
 
-    # --- primary genre for artists ---------------------------------------------------------
+    # --- primary genre and family for artists ----------------------------------------------
+    # The family follows all of the artist's genres, weighted by how central each genre is, so a
+    # band that is mostly rock is not coloured by one deep metal tag. The primary genre (where the
+    # artist is drawn) is the deepest, rarest genre inside that family.
+    other = len(fam_mod.family_names()) - 1
+    gweight = {g: fam_mod.genre_weight(score[g]) for g in genre_ids_all}
     anchor = np.full(N, -1, np.int32)
+    moved_family = 0
+    deepest = lambda g: (-tdepth.get(g, -1), len(genre_artists[g]), g)
     for a in artist_order:
         gs = artist_genres.get(a)
-        if gs:
-            best = min(gs, key=lambda g: (-tdepth.get(g, -1), len(genre_artists[g]), g))
-            anchor[idx[a]] = idx[best]
-            family[idx[a]] = family[idx[best]]
+        if not gs:
+            continue
+        win = fam_mod.artist_family([(family_of[g], gweight[g]) for g in gs], other)
+        best = min([g for g in gs if family_of[g] == win] or gs, key=deepest)
+        anchor[idx[a]] = idx[best]
+        family[idx[a]] = win
+        moved_family += family_of[min(gs, key=deepest)] != win
+    report["artists"]["family_differs_from_deepest_genre"] = moved_family
     # Artists with no genre take the majority family of influence neighbours that have one.
     infl_nb: dict[str, set[str]] = defaultdict(set)
     for e in edges:
         if e["type"] == "influence" and e["from"] in kept_artists and e["to"] in kept_artists:
             infl_nb[e["from"]].add(e["to"])
             infl_nb[e["to"]].add(e["from"])
-    other = len(fam_mod.family_names()) - 1
     for a in artist_order:
         if anchor[idx[a]] >= 0:
             continue
@@ -279,58 +297,63 @@ def build(graph: dict, release_groups: dict[str, int] | None = None, seed: int =
     size[G:] = _log_scale(np.array([ascore[a] for a in artist_order]) * 100)
 
     # --- layout ----------------------------------------------------------------------------
-    is_gg = edge_type < EDGE_TYPE_INDEX["artist_influence"]
-    gg_pairs = edge_pairs[is_gg].astype(np.int64)
-    comp = _components([idx[g] for g in genre_order if g in connected], gg_pairs)
-    sizes_c = defaultdict(int)
-    for c in comp.values():
-        sizes_c[c] += 1
-    giant_id = min(sizes_c, key=lambda c: (-sizes_c[c], c))
-    conn = np.array(sorted(k for k, c in comp.items() if c == giant_id), dtype=np.int64)
-    local = {int(k): j for j, k in enumerate(conn)}
-    in_giant = np.array([comp[int(a)] == giant_id for a in gg_pairs[:, 0]])
-    w = np.array([EDGE_WEIGHT[EDGE_TYPES[t]] for t in edge_type[is_gg]], dtype=np.float32)
-    w *= 1 + 0.15 * (edge_sources[is_gg].astype(np.float32) - 1)
-    w *= np.where(edge_flags[is_gg] & EDGE_FLAG_TREE, TREE_BOOST, 1.0).astype(np.float32)
-    cross = (family[gg_pairs[:, 0]] != family[gg_pairs[:, 1]]) & (family[gg_pairs[:, 0]] != other) \
-        & (family[gg_pairs[:, 1]] != other)
-    w *= np.where(cross, CROSS_FAMILY, 1.0).astype(np.float32)  # families stay regions
-    gg_local = np.array([[local[int(a)], local[int(b)]] for a, b in gg_pairs[in_giant]], dtype=np.int64)
-    ldepth = np.array([int(depth[k]) if depth[k] != NO_DEPTH else -1 for k in conn])
-    lfam = family[conn].astype(np.int64)
-    ring = fam_mod.ring_angle_order()
-    start = layout.seed_positions(lfam, ldepth, ring, other, rng)
-    pos_c = layout.force_layout(start, gg_local, w[in_giant], lfam, other + 1, iterations)
-    spacing = layout.RADIUS * math.sqrt(math.pi / len(conn))
-    pos_c = layout.separate(pos_c, spacing * 0.7)
-    pos_c = layout.normalise(pos_c)
     pos = np.zeros((N, 2), np.float32)
-    pos[conn] = pos_c
-    # Small components (a handful of genres) sit as satellites just outside the cloud, in the
-    # direction of their family, rather than being flung out by the repulsion.
-    fam_dir = {f: math.atan2(float(np.median(pos_c[lfam == f, 1])), float(np.median(pos_c[lfam == f, 0])))
-               for f in range(other + 1) if (lfam == f).any()}
-    members_of: dict[int, list[int]] = defaultdict(list)
-    for k, c in sorted(comp.items()):
-        if c != giant_id:
-            members_of[c].append(k)
-    used: dict[int, int] = defaultdict(int)
-    for c in sorted(members_of, key=lambda c: (-len(members_of[c]), c)):
-        ks = members_of[c]
-        f = int(np.bincount(family[ks]).argmax())
-        slot = used[f]
-        used[f] += 1
-        ang = fam_dir.get(f, 0.0) + (0.14 if slot % 2 else -0.14) * ((slot + 1) // 2)
-        rad = layout.RADIUS * 1.2
-        centre = (rad * math.cos(ang), rad * math.sin(ang))
-        pos[ks] = layout.phyllotaxis(len(ks), spacing * math.sqrt(len(ks)) * 0.8) + np.asarray(centre)
-    iso = np.array([idx[g] for g in genre_order if g not in connected], dtype=np.int64)
-    if len(iso):
-        radius = spacing * math.sqrt(len(iso)) * 0.62
-        pos[iso] = layout.island(len(iso), (layout.RADIUS * 1.35 + radius, 0.0), spacing)
-    report["genre_cloud"] = {"giant_component": int(len(conn)), "satellite_components": len(members_of),
-                             "satellite_genres": sum(len(v) for v in members_of.values()),
-                             "isolated_island": int(len(iso))}
+    if previous is not None and all(g in previous for g in genre_order):
+        for g in genre_order:
+            pos[idx[g]] = previous[g]
+        report["genre_cloud"] = {"copied_from_previous_bundle": True}
+    else:
+        is_gg = edge_type < EDGE_TYPE_INDEX["artist_influence"]
+        gg_pairs = edge_pairs[is_gg].astype(np.int64)
+        comp = _components([idx[g] for g in genre_order if g in connected], gg_pairs)
+        sizes_c = defaultdict(int)
+        for c in comp.values():
+            sizes_c[c] += 1
+        giant_id = min(sizes_c, key=lambda c: (-sizes_c[c], c))
+        conn = np.array(sorted(k for k, c in comp.items() if c == giant_id), dtype=np.int64)
+        local = {int(k): j for j, k in enumerate(conn)}
+        in_giant = np.array([comp[int(a)] == giant_id for a in gg_pairs[:, 0]])
+        w = np.array([EDGE_WEIGHT[EDGE_TYPES[t]] for t in edge_type[is_gg]], dtype=np.float32)
+        w *= 1 + 0.15 * (edge_sources[is_gg].astype(np.float32) - 1)
+        w *= np.where(edge_flags[is_gg] & EDGE_FLAG_TREE, TREE_BOOST, 1.0).astype(np.float32)
+        cross = (family[gg_pairs[:, 0]] != family[gg_pairs[:, 1]]) & (family[gg_pairs[:, 0]] != other) \
+            & (family[gg_pairs[:, 1]] != other)
+        w *= np.where(cross, CROSS_FAMILY, 1.0).astype(np.float32)  # families stay regions
+        gg_local = np.array([[local[int(a)], local[int(b)]] for a, b in gg_pairs[in_giant]], dtype=np.int64)
+        ldepth = np.array([int(depth[k]) if depth[k] != NO_DEPTH else -1 for k in conn])
+        lfam = family[conn].astype(np.int64)
+        ring = fam_mod.ring_angle_order()
+        start = layout.seed_positions(lfam, ldepth, ring, other, rng)
+        pos_c = layout.force_layout(start, gg_local, w[in_giant], lfam, other + 1, iterations)
+        spacing = layout.RADIUS * math.sqrt(math.pi / len(conn))
+        pos_c = layout.separate(pos_c, spacing * 0.7)
+        pos_c = layout.normalise(pos_c)
+        pos[conn] = pos_c
+        # Small components (a handful of genres) sit as satellites just outside the cloud, in the
+        # direction of their family, rather than being flung out by the repulsion.
+        fam_dir = {f: math.atan2(float(np.median(pos_c[lfam == f, 1])), float(np.median(pos_c[lfam == f, 0])))
+                   for f in range(other + 1) if (lfam == f).any()}
+        members_of: dict[int, list[int]] = defaultdict(list)
+        for k, c in sorted(comp.items()):
+            if c != giant_id:
+                members_of[c].append(k)
+        used: dict[int, int] = defaultdict(int)
+        for c in sorted(members_of, key=lambda c: (-len(members_of[c]), c)):
+            ks = members_of[c]
+            f = int(np.bincount(family[ks]).argmax())
+            slot = used[f]
+            used[f] += 1
+            ang = fam_dir.get(f, 0.0) + (0.14 if slot % 2 else -0.14) * ((slot + 1) // 2)
+            rad = layout.RADIUS * 1.2
+            centre = (rad * math.cos(ang), rad * math.sin(ang))
+            pos[ks] = layout.phyllotaxis(len(ks), spacing * math.sqrt(len(ks)) * 0.8) + np.asarray(centre)
+        iso = np.array([idx[g] for g in genre_order if g not in connected], dtype=np.int64)
+        if len(iso):
+            radius = spacing * math.sqrt(len(iso)) * 0.62
+            pos[iso] = layout.island(len(iso), (layout.RADIUS * 1.35 + radius, 0.0), spacing)
+        report["genre_cloud"] = {"giant_component": int(len(conn)), "satellite_components": len(members_of),
+                                 "satellite_genres": sum(len(v) for v in members_of.values()),
+                                 "isolated_island": int(len(iso))}
 
     # --- artists around their genre --------------------------------------------------------
     by_anchor: dict[int, list[int]] = defaultdict(list)
