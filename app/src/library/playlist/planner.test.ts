@@ -172,6 +172,13 @@ describe('planPlaylist', () => {
     expect(planPlaylist(lone, a, all.slice(0, MAX_SEEDS)).truncated).toBe(false);
   });
 
+  it('leaves out albums the caller cannot use, and moves on to the next one', () => {
+    const r = planPlaylist(g, a, [5], { limit: 100, perArtist: 1, usable: (album) => album !== 0 });
+    // A's first album is not usable, so its next one stands in.
+    expect(r.items[0]).toMatchObject({ album: 1, via: 5 });
+    expect(ids(r)).not.toContain(0);
+  });
+
   describe('with a library', () => {
     // Artists A (5) and E (9) are in the library.
     const weights = new Float32Array(10);

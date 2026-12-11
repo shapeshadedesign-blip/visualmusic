@@ -168,3 +168,37 @@ describe('Dock.setArtistName', () => {
     expect(t.el.querySelector('a[data-action="open"]')?.getAttribute('href')).toBe(`https://open.spotify.com/album/${SPOTIFY}`);
   });
 });
+
+describe('Dock platform choice', () => {
+  const actionsHidden = (t: ReturnType<typeof setup>) => Boolean(t.el.findAll((e) => e.className === 'dock-actions')[0]?.hidden);
+  const choices = (t: ReturnType<typeof setup>) => t.el.findAll((e) => e.tag === 'button' && e.className === 'choice').map((e) => e.textContent);
+
+  it('offers the choice again from Change platform, and goes back to the actions once one is picked', () => {
+    const t = setup('spotify');
+    t.dock.open({ record: record({ spotify: SPOTIFY }), artistName: null, colour: null });
+    expect(choices(t)).toEqual([]);
+    t.byText('Change platform').click();
+    expect(choices(t)).toContain('Tidal');
+    expect(actionsHidden(t)).toBe(true);
+    t.byText('Tidal').click();
+    expect(t.pref.get()).toBe('tidal');
+    expect(choices(t)).toEqual([]);
+    expect(actionsHidden(t)).toBe(false);
+  });
+
+  it('returns to the actions when the same platform is picked again', () => {
+    const t = setup('spotify');
+    t.dock.open({ record: record({ spotify: SPOTIFY }), artistName: null, colour: null });
+    t.byText('Change platform').click();
+    t.byText('Spotify').click();
+    expect(actionsHidden(t)).toBe(false);
+  });
+
+  it('shows the actions, not the chooser, when another album is opened after Change platform was pressed', () => {
+    const t = setup('spotify');
+    t.dock.open({ record: record({ spotify: SPOTIFY }), artistName: null, colour: null });
+    t.byText('Change platform').click();
+    t.dock.open({ record: record({ index: 1, spotify: SPOTIFY }), artistName: null, colour: null });
+    expect(actionsHidden(t)).toBe(false);
+  });
+});

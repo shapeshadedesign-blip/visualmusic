@@ -73,6 +73,28 @@ export function loginStartMessage(reason: 'storage-blocked' | 'crypto'): Message
 
 export type LoadFailureReason = 'names-unavailable' | 'rate-limited' | 'unauthorised' | 'forbidden' | 'network' | 'bad-response' | 'empty' | 'signed-out';
 
+export type PlaylistFailureReason = LoadFailureReason | 'albums-unavailable' | 'nothing-found';
+
+/** What went wrong while planning, finding tracks or creating a playlist. */
+export function playlistFailureMessage(reason: PlaylistFailureReason, retryAfterMs?: number): Message {
+  switch (reason) {
+    case 'albums-unavailable':
+      return { tone: 'error', text: 'The album list could not be loaded, so no playlist can be planned. Check your connection and try again.' };
+    case 'nothing-found':
+      return { tone: 'info', text: 'No albums with a Spotify link were found for this selection. Try other genres or artists.' };
+    case 'forbidden':
+      return { tone: 'error', text: 'Spotify did not allow this. Playlist permission may not have been given, or the app is still in development mode.' };
+    default:
+      return loadFailureMessage(reason, retryAfterMs);
+  }
+}
+
+/** The playlist exists, but adding tracks stopped part-way. */
+export function partialPlaylistMessage(added: number, of: number, reason: LoadFailureReason, retryAfterMs?: number): Message {
+  const why = playlistFailureMessage(reason, retryAfterMs).text;
+  return { tone: 'error', text: `The playlist was created, but only ${added.toLocaleString('en-GB')} of ${of.toLocaleString('en-GB')} tracks were added. ${why} You can finish it or remove it in Spotify.` };
+}
+
 export function loadFailureMessage(reason: LoadFailureReason, retryAfterMs?: number): Message {
   switch (reason) {
     case 'rate-limited': {

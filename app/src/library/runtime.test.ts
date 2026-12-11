@@ -183,6 +183,85 @@ describe('Spotify login and load', () => {
   });
 });
 
+describe('playlists', () => {
+  const aid = 'a'.repeat(22);
+  const track = `spotify:track:${'t'.repeat(22)}`;
+  const pid = 'p'.repeat(22);
+
+  /** A fetch that answers the token call with the given scope, and the playlist calls. */
+  function playlistFetch(scope: string | undefined, requests: { url: string; method: string }[]) {
+    return ((url: string, init?: RequestInit) => {
+      requests.push({ url, method: init?.method ?? 'GET' });
+      if (url.includes('/api/token')) return Promise.resolve(json({ access_token: 'tok', token_type: 'Bearer', expires_in: 3600, refresh_token: 'rt', ...(scope === undefined ? {} : { scope }) }));
+      if (url.includes('/albums/')) return Promise.resolve(json({ items: [{ uri: track }] }));
+      if (url.endsWith('/me/playlists')) return Promise.resolve(json({ id: pid, external_urls: { spotify: `https://open.spotify.com/playlist/${pid}` } }, 201));
+      if (url.endsWith('/items')) return Promise.resolve(json({ snapshot_id: 's' }, 201));
+      return Promise.reject(new Error(`unexpected ${url}`));
+    }) as unknown as typeof fetch;
+  }
+
+  async function signedIn(scope: string | undefined) {
+    const requests: { url: string; method: string }[] = [];
+    const t = setup({ fetch: playlistFetch(scope, requests) });
+    await t.rt.startLogin({ playlist: true });
+    const state = new URL(t.navigated[0] as string).searchParams.get('state') as string;
+    await t.rt.finishLogin(boot(t.store, { kind: 'code', code: 'abc', state }));
+    return { ...t, requests };
+  }
+
+  it('asks for playlist permission only when told to', async () => {
+    const plain = setup();
+    await plain.rt.startLogin();
+    expect(new URL(plain.navigated[0] as string).searchParams.get('scope')).toBe('user-top-read user-read-recently-played');
+    const more = setup();
+    await more.rt.startLogin({ playlist: true });
+    expect(new URL(more.navigated[0] as string).searchParams.get('scope')).toBe('user-top-read user-read-recently-played playlist-modify-private playlist-modify-public');
+  });
+
+  it('reports where the visitor stands: signed out, signed in without permission, or ready', async () => {
+    expect(setup().rt.playlistAccess()).toBe('signed-out');
+    expect((await signedIn(undefined)).rt.playlistAccess()).toBe('needs-permission');
+    expect((await signedIn('user-top-read')).rt.playlistAccess()).toBe('needs-permission');
+    expect((await signedIn('user-top-read playlist-modify-private')).rt.playlistAccess()).toBe('needs-permission');
+    expect((await signedIn('user-top-read playlist-modify-private playlist-modify-public')).rt.playlistAccess()).toBe('ready');
+  });
+
+  it('will not create a playlist without permission, and sends nothing', async () => {
+    const t = await signedIn('user-top-read');
+    const before = t.requests.length;
+    expect(await t.rt.createPlaylist({ name: 'Mix', isPublic: false, uris: [track] })).toEqual({ status: 'failed', reason: 'forbidden' });
+    expect(t.requests).toHaveLength(before);
+  });
+
+  it('will not look up tracks or create anything when signed out', async () => {
+    const t = setup();
+    const row = { album: 0, title: 'x', year: null, spotifyId: aid, via: 0, reason: 'genre' as const, familiar: false };
+    expect(await t.rt.findTracks([row], 1)).toEqual({ status: 'failed', reason: 'signed-out' });
+    expect(await t.rt.createPlaylist({ name: 'Mix', isPublic: false, uris: [track] })).toEqual({ status: 'failed', reason: 'signed-out' });
+    expect(t.requests).toEqual([]);
+  });
+
+  it('finds tracks, then creates the playlist and adds them, with the token never in storage', async () => {
+    const t = await signedIn('playlist-modify-private playlist-modify-public');
+    const row = { album: 0, title: 'x', year: null, spotifyId: aid, via: 0, reason: 'genre' as const, familiar: false };
+    const found = await t.rt.findTracks([row], 1);
+    expect(found).toMatchObject({ status: 'found', uris: [track], albums: 1, missing: 0 });
+    const out = await t.rt.createPlaylist({ name: 'Mix', isPublic: false, uris: [track] });
+    expect(out).toEqual({ status: 'done', url: `https://open.spotify.com/playlist/${pid}`, tracks: 1 });
+    expect(t.requests.filter((r) => !r.url.includes('/api/token')).map((r) => `${r.method} ${r.url.replace('https://api.spotify.com/v1', '')}`)).toEqual([
+      `GET /albums/${aid}/tracks?limit=1`,
+      'POST /me/playlists',
+      `POST /playlists/${pid}/items`,
+    ]);
+    expect(JSON.stringify([...t.store.data])).not.toContain('tok');
+  });
+
+  it('reports the albums as unavailable when the build gave it no album data to read', async () => {
+    const t = setup();
+    expect(await t.rt.planPlaylist([0], { limit: 10, perArtist: 2, newShare: 0.5 }, null)).toEqual({ status: 'failed', reason: 'albums-unavailable' });
+  });
+});
+
 describe('LibraryHost', () => {
   it('loads the runtime on first use, not before, and gives the same answers', async () => {
     const t = setup();

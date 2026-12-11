@@ -150,6 +150,38 @@ describe('Session: expiry and refresh', () => {
   });
 });
 
+describe('Session: granted permissions', () => {
+  it('knows which permissions Spotify granted, and none before login or after clear()', async () => {
+    const t = make([json(tokens('a1', { scope: 'user-top-read playlist-modify-private' }))]);
+    expect(t.session.hasScopes([])).toBe(true);
+    expect(t.session.hasScopes(['user-top-read'])).toBe(false);
+    await t.session.exchangeCode('c', 'v'.repeat(64));
+    expect(t.session.hasScopes(['user-top-read'])).toBe(true);
+    expect(t.session.hasScopes(['user-top-read', 'playlist-modify-private'])).toBe(true);
+    expect(t.session.hasScopes(['playlist-modify-public'])).toBe(false);
+    t.session.clear();
+    expect(t.session.hasScopes(['user-top-read'])).toBe(false);
+  });
+
+  it('keeps the permissions through a refresh that does not name them, and takes new ones when it does', async () => {
+    const t = make([json(tokens('a1', { scope: 'x y' })), json(tokens('a2', { scope: undefined })), json(tokens('a3', { scope: 'x y z' }))]);
+    await t.session.exchangeCode('c', 'v'.repeat(64));
+    await t.session.getAccessToken({ forceRefresh: true });
+    expect(t.session.hasScopes(['x', 'y'])).toBe(true);
+    await t.session.getAccessToken({ forceRefresh: true });
+    expect(t.session.hasScopes(['z'])).toBe(true);
+  });
+
+  it('treats a missing or malformed scope as none granted, not as everything', async () => {
+    const none = make([json(tokens('a1', { scope: undefined }))]);
+    await none.session.exchangeCode('c', 'v'.repeat(64));
+    expect(none.session.hasScopes(['user-top-read'])).toBe(false);
+    const odd = make([json(tokens('a1', { scope: 'a  b\n' }))]);
+    await odd.session.exchangeCode('c', 'v'.repeat(64));
+    expect(odd.session.hasScopes(['a'])).toBe(false);
+  });
+});
+
 describe('Session: clear during a request', () => {
   /** A token endpoint whose replies are released by hand. */
   function gated() {

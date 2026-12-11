@@ -47,6 +47,8 @@ export class Dock {
   private album: DockAlbum | null = null;
   private lookup: AppleLookup = undefined;
   private busy = false;
+  /** The visitor pressed Change platform: the chooser is shown again although a platform is already saved. */
+  private changing = false;
   private message: string | null = null;
   private frame: HTMLIFrameElement | null = null;
   private token = 0;
@@ -94,6 +96,7 @@ export class Dock {
     this.token++;
     this.dropFrame();
     this.album = album;
+    this.changing = false;
     this.lookup = this.peekLookup(album);
     this.busy = false;
     this.message = null;
@@ -191,10 +194,11 @@ export class Dock {
     const a = this.album;
     if (!a) return;
     const chosen = this.deps.pref.get();
-    this.chooser.hidden = chosen !== null;
-    this.actions.hidden = chosen === null;
-    this.player.hidden = chosen === null;
-    if (chosen === null) {
+    const choosing = chosen === null || this.changing;
+    this.chooser.hidden = !choosing;
+    this.actions.hidden = choosing;
+    this.player.hidden = choosing;
+    if (chosen === null || choosing) {
       this.renderChooser();
       this.note.textContent = '';
       return;
@@ -208,13 +212,17 @@ export class Dock {
   private renderChooser(): void {
     const buttons = PLATFORMS.map((p) => {
       const b = h('button', { type: 'button', class: 'choice', text: p.name });
-      b.addEventListener('click', () => this.deps.pref.set(p.id));
+      b.addEventListener('click', () => {
+        this.changing = false;
+        this.deps.pref.set(p.id);
+        this.renderBody();
+      });
       return b;
     });
     this.chooser.replaceChildren(
       h('p', { class: 'dock-ask', id: `${this.body.id}-ask`, text: 'Where do you listen?' }),
       h('div', { class: 'choices', role: 'group', 'aria-labelledby': `${this.body.id}-ask` }, ...buttons),
-      h('p', { class: 'note', text: 'Open and Play here use it. It is saved in this browser only, and you can change it in Controls.' }),
+      h('p', { class: 'note', text: 'Open and Play here use it. It is saved in this browser only, and you can change it here with Change platform.' }),
     );
   }
 
@@ -234,7 +242,12 @@ export class Dock {
     }
     const play = h('button', { type: 'button', class: 'btn primary', text: 'Play here', 'aria-disabled': this.busy || this.frame ? 'true' : undefined, 'data-action': 'play' });
     play.addEventListener('click', () => void this.playHere());
-    this.actions.replaceChildren(openEl, play);
+    const change = h('button', { type: 'button', class: 'link-button', text: 'Change platform', 'data-action': 'change' });
+    change.addEventListener('click', () => {
+      this.changing = true;
+      this.renderBody();
+    });
+    this.actions.replaceChildren(openEl, play, change);
   }
 
   private renderPlaceholder(chosen: PlatformId): void {

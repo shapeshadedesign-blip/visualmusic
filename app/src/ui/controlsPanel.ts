@@ -3,8 +3,6 @@ import { EDGE_STYLE, EDGE_TYPE_NAMES } from '../scene/uniforms';
 import { NODE_FLAG_ISLAND } from '../data/types';
 import type { Lens, LensRegistry } from '../lenses/lens';
 import { h, rgbCss, svgNS } from './dom';
-import { PLATFORMS } from '../listen/platforms';
-import type { PlatformPreference } from '../listen/preference';
 import { segmented, segmentedControl } from './segmented';
 import type { Quality } from '../scene/governor';
 
@@ -57,15 +55,13 @@ function edgeSwatch(type: number): SVGElement {
 export interface ControlsPanel {
   el: HTMLElement;
   setLegend(lens: Lens, g: Graph): void;
-  /** Hides the platform choice when listening is not available (album data does not fit the bundle). */
-  setListening(available: boolean): void;
 }
 
 /**
  * `lenses` can grow after login: the Colour by buttons are rebuilt whenever the registry changes.
  * `account` is the library and login section, placed straight under the lens choice.
  */
-export function createControlsPanel(g: Graph, lenses: LensRegistry, state: ControlsState, hd: ControlsHandlers, pref: PlatformPreference, account?: HTMLElement): ControlsPanel {
+export function createControlsPanel(g: Graph, lenses: LensRegistry, state: ControlsState, hd: ControlsHandlers, account?: HTMLElement): ControlsPanel {
   const legend = h('ul', { class: 'legend' });
   let islands = 0;
   for (let i = 0; i < g.count; i++) if (((g.nodes.flags[i] as number) & NODE_FLAG_ISLAND) !== 0) islands++;
@@ -81,11 +77,6 @@ export function createControlsPanel(g: Graph, lenses: LensRegistry, state: Contr
   const lensSec = section('Colour by', lensHost, legend, libraryOnlyRow);
   renderLenses();
   lenses.onChange(renderLenses);
-
-  const platform = segmentedControl('Your platform', PLATFORMS.map((p) => ({ id: p.id, label: p.name })), pref.get() ?? '', (id) => pref.set(id as (typeof PLATFORMS)[number]['id']));
-  platform.el.classList.add('grid');
-  pref.onChange((p) => platform.set(p ?? ''));
-  const platformSec = section('Your platform', platform.el, h('p', { class: 'note', text: 'Used by Open and Play here on albums. Saved in this browser only.' }));
 
   const qualitySec = section(
     'Quality',
@@ -109,7 +100,7 @@ export function createControlsPanel(g: Graph, lenses: LensRegistry, state: Contr
   about.addEventListener('click', hd.onAbout);
 
   const collapse = h('button', { type: 'button', class: 'collapse', 'aria-expanded': 'true', 'aria-label': 'Hide controls', text: 'Controls' });
-  const body = h('div', { class: 'panel-body' }, lensSec, account, platformSec, qualitySec, layers, edgesSec, h('div', { class: 'panel-foot' }, about));
+  const body = h('div', { class: 'panel-body' }, lensSec, account, qualitySec, layers, edgesSec, h('div', { class: 'panel-foot' }, about));
   collapse.addEventListener('click', () => {
     const open = collapse.getAttribute('aria-expanded') !== 'true';
     collapse.setAttribute('aria-expanded', String(open));
@@ -120,9 +111,6 @@ export function createControlsPanel(g: Graph, lenses: LensRegistry, state: Contr
 
   return {
     el,
-    setListening(available) {
-      platformSec.hidden = !available;
-    },
     setLegend(lens, graph) {
       legend.replaceChildren();
       const entries = lens.legend(graph);

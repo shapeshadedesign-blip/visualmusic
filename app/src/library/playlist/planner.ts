@@ -39,6 +39,8 @@ export interface PlanOptions {
    * 0 keeps to familiar artists while any are left; 1 leaves them out while anything new is left.
    */
   newShare?: number;
+  /** Albums to leave out before anything is counted, for example those with no link on the service the plan is for. */
+  usable?: (album: number) => boolean;
   /** Library weight per node (see rollupGenres): an artist with a weight above zero is familiar. */
   library?: ArrayLike<number>;
 }
@@ -203,8 +205,9 @@ export function planPlaylist(g: PlannerGraph, albums: AlbumData, selection: read
 
   const sources: Source[] = [];
   let withoutAlbums = 0;
+  const usable = opts.usable ?? (() => true);
   const addArtist = (node: number, reason: PlanReason, shared: number, distance: number): void => {
-    const list = hasArtistSlot(albums, node) ? albumsOfArtist(albums, node) : [];
+    const list = hasArtistSlot(albums, node) ? albumsOfArtist(albums, node).filter(usable) : [];
     if (list.length === 0) {
       if (reason !== 'selected') withoutAlbums++;
       return;
@@ -220,7 +223,7 @@ export function planPlaylist(g: PlannerGraph, albums: AlbumData, selection: read
   }
   for (const [artist, r] of artistReach) if (!influenced.has(artist)) addArtist(artist, 'genre', r.shared, r.distance);
   for (const [genre, r] of genreReach) {
-    const list = albumsOfGenre(albums, genre);
+    const list = albumsOfGenre(albums, genre).filter(usable);
     if (list.length > 0) sources.push({ kind: 'genre', node: genre, reason: 'start-here', shared: r.shared, distance: r.distance, albums: list.slice(0, PER_GENRE) });
   }
   sources.sort((a, b) => (better(a, b) ? -1 : better(b, a) ? 1 : 0));

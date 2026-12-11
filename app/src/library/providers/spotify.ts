@@ -135,12 +135,25 @@ function retryAfterMs(res: Response): number {
   return Math.min(MAX_RETRY_MS, Math.max(1000, Math.round(secs * 1000)));
 }
 
-/** Spotify as a library source: top artists in three time ranges, and the last 50 plays. Read-only, in memory only. */
-export function createSpotifyProvider(deps: SpotifyDeps): LibraryProvider {
-  const api = deps.apiBase ?? SPOTIFY_API;
-  const apiUrl = new URL(api);
+export interface RequestOptions {
+  method?: 'GET' | 'POST';
+  /** Sent as JSON. */
+  body?: unknown;
+  signal?: AbortSignal;
+}
 
-  async function getJson(url: string, signal?: AbortSignal): Promise<unknown> {
+export interface SpotifyClient {
+  /** The parsed JSON of a successful answer. Throws SpotifyError for everything else. */
+  json(url: string, init?: RequestOptions): Promise<unknown>;
+}
+
+/**
+ * One request at a time through the shared limiter, with the token renewed and the request repeated once on a 401,
+ * a 429 turned into a cool-down for everyone, and every failure reduced to a SpotifyError kind.
+ */
+export function createSpotifyClient(deps: SpotifyDeps): SpotifyClient {
+  async function json(url: string, init: RequestOptions = {}): Promise<unknown> {
+    const { signal } = init;
     for (let attempt = 0; attempt < 2; attempt++) {
       const gate = deps.limiter.tryAcquire();
       if (!gate.ok) throw new SpotifyError('rate-limited', 'Too many requests from this page', gate.retryAfterMs);
@@ -157,7 +170,16 @@ export function createSpotifyProvider(deps: SpotifyDeps): LibraryProvider {
       const timer = setTimeout(() => ctl.abort(), deps.timeoutMs ?? TIMEOUT_MS);
       let res: Response;
       try {
-        res = await deps.fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: ctl.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+        const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+        if (init.body !== undefined) headers['Content-Type'] = 'application/json';
+        res = await deps.fetch(url, {
+          method: init.method ?? 'GET',
+          headers,
+          ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+          signal: ctl.signal,
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+        });
       } catch {
         throw new SpotifyError('network', 'Spotify could not be reached');
       } finally {
@@ -184,6 +206,15 @@ export function createSpotifyProvider(deps: SpotifyDeps): LibraryProvider {
     }
     throw new SpotifyError('unauthorised', 'Spotify refused the session');
   }
+  return { json };
+}
+
+/** Spotify as a library source: top artists in three time ranges, and the last 50 plays. Read-only, in memory only. */
+export function createSpotifyProvider(deps: SpotifyDeps): LibraryProvider {
+  const api = deps.apiBase ?? SPOTIFY_API;
+  const apiUrl = new URL(api);
+  const client = createSpotifyClient(deps);
+  const getJson = (url: string, signal?: AbortSignal): Promise<unknown> => client.json(url, { signal });
 
   /** Only the next page of the same list is followed, never another address a response might name. */
   function isNextPage(next: string): boolean {

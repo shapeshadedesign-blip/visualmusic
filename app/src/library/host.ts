@@ -1,5 +1,6 @@
 import type { BootCallback, CallbackOutcome } from './auth/callback';
-import type { LibraryRuntime, LoadOutcome, RuntimeDeps, StartOutcome } from './runtime';
+import type { LibraryRuntime, LoadOutcome, PlanOutcome, PlanRequest, PlanRow, PlaylistAccess, RuntimeDeps, StartOutcome, TracksOutcome } from './runtime';
+import type { PublishOutcome } from './playlist/publish';
 
 /** sessionStorage, or null where even reading the property throws (some privacy modes). */
 export function browserSessionStorage(): Storage | null {
@@ -40,8 +41,25 @@ export class LibraryHost {
     return this.loaded?.signedIn() ?? false;
   }
 
-  async startLogin(): Promise<StartOutcome> {
-    return (await this.runtime()).startLogin();
+  async startLogin(opts: { playlist?: boolean } = {}): Promise<StartOutcome> {
+    return (await this.runtime()).startLogin(opts);
+  }
+
+  /** Where the visitor stands for creating a playlist, without loading anything: signed out until the runtime exists. */
+  playlistAccess(): PlaylistAccess {
+    return this.loaded?.playlistAccess() ?? 'signed-out';
+  }
+
+  async planPlaylist(selection: readonly number[], req: PlanRequest, library: ArrayLike<number> | null): Promise<PlanOutcome> {
+    return (await this.runtime()).planPlaylist(selection, req, library);
+  }
+
+  async findTracks(rows: readonly PlanRow[], perAlbum: number, onProgress?: (done: number, total: number) => void, signal?: AbortSignal): Promise<TracksOutcome> {
+    return (await this.runtime()).findTracks(rows, perAlbum, onProgress, signal);
+  }
+
+  async createPlaylist(input: { name: string; isPublic: boolean; uris: readonly string[] }, signal?: AbortSignal): Promise<PublishOutcome | { status: 'failed'; reason: 'signed-out' }> {
+    return (await this.runtime()).createPlaylist(input, signal);
   }
 
   async finishLogin(boot: BootCallback): Promise<CallbackOutcome> {

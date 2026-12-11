@@ -108,7 +108,7 @@ export class Readout {
     const list = h('dl', { class: 'kv' });
     for (const [k, v] of rows) list.append(h('dt', { text: k }), h('dd', { text: v }));
     this.live.textContent = `${nodes.length} selected`;
-    this.body.replaceChildren(h('h3', { class: 'node-name', text: `${nodes.length} selected` }), chips, list, ...this.tail(), h('p', { class: 'note', text: 'Shift-click a node to add or remove it. Click empty space to clear.' }));
+    this.body.replaceChildren(h('h3', { class: 'node-name', text: `${nodes.length} selected` }), chips, list, ...this.tail(), ...(this.extra ? [this.extra] : []), h('p', { class: 'note', text: 'Shift-click a node to add or remove it. Click empty space to clear.' }));
     // Put focus on the chip now where the removed one was (or the last), so a keyboard user can go on removing.
     this.applyFocus(() => chips.querySelectorAll('button')[Math.min(this.focusAfter ?? 0, nodes.length - 1)] as HTMLElement | undefined);
   }

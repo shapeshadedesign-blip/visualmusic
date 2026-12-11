@@ -2,8 +2,14 @@
 export const SPOTIFY_AUTHORIZE_URL = 'https://accounts.spotify.com/authorize';
 export const SPOTIFY_TOKEN_URL = 'https://accounts.spotify.com/api/token';
 export const SPOTIFY_API = 'https://api.spotify.com/v1';
-/** Read-only: top artists and recently played. Nothing that writes (playlists come in a later increment). */
+/** What every login asks for: read-only, top artists and recently played. Playlist permission is a separate, later step (see SPOTIFY_PLAYLIST_SCOPES). */
 export const SPOTIFY_SCOPES = ['user-top-read', 'user-read-recently-played'] as const;
+
+/**
+ * Asked for only when the visitor chooses to create a playlist, never at the first login: a second, separate consent.
+ * Both, because the visitor picks public or private after the login, and each needs its own scope.
+ */
+export const SPOTIFY_PLAYLIST_SCOPES = ['playlist-modify-private', 'playlist-modify-public'] as const;
 
 export interface SpotifyConfig {
   clientId: string;

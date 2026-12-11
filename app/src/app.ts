@@ -21,6 +21,8 @@ import { MapScene } from './scene/mapScene';
 import type { Params } from './params';
 import { createAbout } from './ui/about';
 import { createAccount } from './ui/account';
+import { createPlaylistBuilder } from './ui/playlistBuilder';
+import { saveSelection, takeSelection } from './library/playlist/resume';
 import { createControlsPanel, type ControlsState } from './ui/controlsPanel';
 import { h, rgbCss } from './ui/dom';
 import { createHud } from './ui/hud';
@@ -142,11 +144,14 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
         panelRects.refresh();
         labelLayer.invalidate();
       },
-      onUnavailable: () => controls.setListening(false),
+      // The platform choice lives in the dock now, so there is nothing else to hide when the album data does not fit.
+      onUnavailable: () => undefined,
     },
     !synthetic,
   );
-  const readout = new Readout(graph, (i) => names.name(i), familyColour, () => select(null), listen.slot, () => {
+  // Holds the albums for a single node and, for the real bundle, the playlist builder.
+  const readoutExtra = h('div', { class: 'readout-extra' }, listen.slot);
+  const readout = new Readout(graph, (i) => names.name(i), familyColour, () => select(null), readoutExtra, () => {
     adding = !adding;
     refreshAdding();
   });
@@ -174,6 +179,7 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
     else readout.show(next[0] ?? null);
     // Albums and the listen dock belong to one node, so they follow a single selection only.
     listen.select(next.length === 1 ? (next[0] as number) : null);
+    builder?.setSelection(next);
     refreshAdding();
     refreshNotes();
     labelLayer.invalidate();
@@ -233,6 +239,7 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
     store: browserSessionStorage(),
     now: () => Date.now(),
     navigate: (url) => window.location.assign(url),
+    playlist: { graph, base: BASE, bundle: graph.manifest },
   });
   let libraryWeights: Float32Array | null = null;
 
@@ -260,6 +267,16 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
   }
 
   const account = synthetic ? null : createAccount({ host: library, spotify, onLibrary });
+  const builder = synthetic
+    ? null
+    : createPlaylistBuilder({
+        host: library,
+        spotify,
+        nameOf: (i) => names.name(i),
+        library: () => libraryWeights,
+        beforeLogin: (nodes) => void saveSelection(browserSessionStorage(), nodes, Date.now()),
+      });
+  if (builder) readoutExtra.append(builder.el);
   const controls = createControlsPanel(graph, lenses, state, {
     onLens: applyLens,
     onLibraryOnly: (on) => {
@@ -287,7 +304,7 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
       scene.setEdgeTypeOn(t, on);
     },
     onAbout: () => about.open(),
-  }, pref, account?.el);
+  }, account?.el);
 
   const search = new Search(names, {
     describe: (i) => `${graph.nodes.kind[i] === KIND_ARTIST ? 'Artist' : 'Genre'}, ${graph.manifest.families[graph.nodes.family[i] as number]?.name ?? ''}`,
@@ -307,6 +324,9 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
   scene.setHideIsland(true);
   controls.setLegend(familyLens, graph);
   if (account) void account.handleCallback(callback);
+  // Back from giving playlist permission: the selection that was waiting comes back, so the visitor carries on where they were.
+  const resumed = takeSelection(browserSessionStorage(), Date.now(), graph.count);
+  if (resumed.length > 0 && callback.params.kind === 'code') setSelection(resumed);
   hud.status(`${graph.count.toLocaleString('en-GB')} nodes, ${graph.edgeCount.toLocaleString('en-GB')} edges${synthetic ? ', synthetic' : ''}`);
   if (params.debug) hud.enableDebug();
 
@@ -324,5 +344,5 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
   // Names are only needed for labels and search; fetch them once the first frame is up.
   const idle = (window as unknown as { requestIdleCallback?: (fn: () => void) => void }).requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 400));
   idle(() => void names.load());
-  if (params.debug) (window as unknown as { __mv: unknown }).__mv = { scene, graph, select, toggle, scrubber, names, labelLayer, profile: installProfiler(scene) };
+  if (params.debug) (window as unknown as { __mv: unknown }).__mv = { scene, graph, select, toggle, scrubber, names, labelLayer, library, profile: installProfiler(scene) };
 }

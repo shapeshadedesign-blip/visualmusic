@@ -1,13 +1,18 @@
 import type { Labels, LabelStore } from '../data/labels';
+import type { Manifest } from '../data/types';
+import { loadAlbums } from '../listen/loadAlbums';
+import type { AlbumData } from '../listen/albumData';
 import { RateLimiter } from '../listen/rateLimiter';
 import { handleCallback, type BootCallback, type CallbackOutcome } from './auth/callback';
 import type { CryptoLike } from './auth/pkce';
 import { beginLogin, Session, type LoginStart } from './auth/session';
-import type { ConfigProblem, ConfigResult } from './config';
+import { SPOTIFY_PLAYLIST_SCOPES, type ConfigProblem, type ConfigResult } from './config';
 import type { LoadFailureReason } from './messages';
 import { buildMatchIndex, matchLibrary, rollupGenres, type GraphView, type MatchIndex } from './matcher';
 import { createPasteProvider, parsePastedList } from './paste';
-import { createSpotifyProvider, SpotifyError } from './providers/spotify';
+import { planPlaylist, type PlanItem, type PlanReason, type PlannerGraph } from './playlist/planner';
+import { findTracks, publishPlaylist, SPOTIFY_ID, type FoundTracks, type PublishOutcome } from './playlist/publish';
+import { createSpotifyClient, createSpotifyProvider, SpotifyError, type SpotifyErrorKind } from './providers/spotify';
 import type { Coverage, LibraryProvider, LibrarySnapshot, LibrarySource } from './types';
 
 /** A library after matching. Held in memory only; nothing in it is ever written to storage. */
@@ -23,6 +28,40 @@ export interface LoadedLibrary {
 
 export type LoadOutcome = { status: 'loaded'; library: LoadedLibrary } | { status: 'failed'; reason: LoadFailureReason; retryAfterMs?: number };
 
+/** One album in a playlist plan, with what the panel needs to show it and the tracks lookup needs to find it. */
+export interface PlanRow {
+  album: number;
+  title: string;
+  year: number | null;
+  spotifyId: string;
+  /** The artist or genre node the album was found through. */
+  via: number;
+  reason: PlanReason;
+  familiar: boolean;
+}
+
+export interface PlanRequest {
+  limit: number;
+  perArtist: number;
+  newShare: number;
+}
+
+export type PlanOutcome =
+  | { status: 'ok'; rows: PlanRow[]; short: boolean; truncated: boolean }
+  | { status: 'failed'; reason: 'albums-unavailable' | 'nothing-found' };
+
+export type TracksOutcome = ({ status: 'found' } & FoundTracks) | { status: 'failed'; reason: SpotifyErrorKind | 'signed-out'; retryAfterMs?: number };
+
+/** Where a visitor stands for creating a playlist. */
+export type PlaylistAccess = 'signed-out' | 'needs-permission' | 'ready';
+
+export interface PlaylistDeps {
+  graph: PlannerGraph;
+  /** Where the data files are served from (the albums file sits beside the bundle). */
+  base: string;
+  bundle: Manifest;
+}
+
 export type StartOutcome = LoginStart | ({ status: 'unavailable' } & ConfigProblem);
 
 export interface RuntimeDeps {
@@ -35,6 +74,8 @@ export interface RuntimeDeps {
   store: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
   now: () => number;
   navigate: (url: string) => void;
+  /** What playlists need beyond the library. Without it, planning reports the albums as unavailable. */
+  playlist?: PlaylistDeps;
 }
 
 /**
@@ -44,12 +85,16 @@ export interface RuntimeDeps {
 export class LibraryRuntime {
   private readonly session: Session | null;
   private readonly limiter: RateLimiter;
+  private readonly playlistLimiter: RateLimiter;
+  private albums: Promise<AlbumData | null> | null = null;
   private index: MatchIndex | null = null;
   private indexFor: Labels | null = null;
 
   constructor(private readonly deps: RuntimeDeps) {
     // A load makes about 7 calls; 20 a minute is far inside what Spotify allows an app and stops a stuck retry loop early.
     this.limiter = new RateLimiter(20, 60_000, deps.now);
+    // One call per album, so a plan of 40 albums with its create and add calls needs about 45 in a minute.
+    this.playlistLimiter = new RateLimiter(60, 60_000, deps.now);
     this.session = deps.spotify.ok
       ? new Session({ fetch: deps.fetch, now: deps.now, config: { clientId: deps.spotify.config.clientId, redirectUri: deps.spotify.config.redirectUri } })
       : null;
@@ -59,11 +104,24 @@ export class LibraryRuntime {
     return this.session?.isSignedIn() ?? false;
   }
 
-  async startLogin(): Promise<StartOutcome> {
+  playlistAccess(): PlaylistAccess {
+    if (this.session === null || !this.session.isSignedIn()) return 'signed-out';
+    return this.session.hasScopes(SPOTIFY_PLAYLIST_SCOPES) ? 'ready' : 'needs-permission';
+  }
+
+  /** `playlist` asks for permission to create playlists as well, which is a separate step the visitor chooses. */
+  async startLogin(opts: { playlist?: boolean } = {}): Promise<StartOutcome> {
     const cfg = this.deps.spotify;
     if (!cfg.ok) return { status: 'unavailable', ...(cfg.reason === 'wrong-origin' ? { reason: cfg.reason, open: cfg.open } : { reason: cfg.reason }) } as StartOutcome;
     if (this.deps.crypto === null) return { status: 'failed', reason: 'crypto' };
-    return beginLogin({ crypto: this.deps.crypto, store: this.deps.store, now: this.deps.now, navigate: this.deps.navigate, config: cfg.config });
+    return beginLogin({
+      crypto: this.deps.crypto,
+      store: this.deps.store,
+      now: this.deps.now,
+      navigate: this.deps.navigate,
+      config: cfg.config,
+      ...(opts.playlist ? { scopes: [...cfg.config.scopes, ...SPOTIFY_PLAYLIST_SCOPES] } : {}),
+    });
   }
 
   /** Finishes a login from the callback boot read (the address is already stripped and the pending login already taken). */
@@ -90,6 +148,76 @@ export class LibraryRuntime {
 
   logout(): void {
     this.session?.clear();
+  }
+
+  private albumData(): Promise<AlbumData | null> {
+    const p = this.deps.playlist;
+    if (!p) return Promise.resolve(null);
+    this.albums ??= loadAlbums(p.base, p.bundle, this.deps.fetch).then((r) => {
+      // Only a success is kept: a failure may be a passing network problem, so the next try asks again.
+      if (r.status !== 'ready') this.albums = null;
+      return r.status === 'ready' ? r.data : null;
+    });
+    return this.albums;
+  }
+
+  /**
+   * Plans albums for a selection. Local: it reads the album data (a file beside the bundle) and nothing from Spotify.
+   * Only albums with a Spotify id are considered, since those are the only ones a Spotify playlist can use.
+   */
+  async planPlaylist(selection: readonly number[], req: PlanRequest, library: ArrayLike<number> | null): Promise<PlanOutcome> {
+    const albums = await this.albumData();
+    const p = this.deps.playlist;
+    if (albums === null || !p) return { status: 'failed', reason: 'albums-unavailable' };
+    const result = planPlaylist(p.graph, albums, selection, {
+      limit: req.limit,
+      perArtist: req.perArtist,
+      newShare: req.newShare,
+      usable: (a) => typeof albums.spotify[a] === 'string' && SPOTIFY_ID.test(albums.spotify[a] as string),
+      ...(library ? { library } : {}),
+    });
+    if (result.items.length === 0) return { status: 'failed', reason: 'nothing-found' };
+    const rows = result.items.map((i: PlanItem): PlanRow => ({
+      album: i.album,
+      title: albums.title[i.album] as string,
+      year: albums.year[i.album] as number | null,
+      spotifyId: albums.spotify[i.album] as string,
+      via: i.via,
+      reason: i.reason,
+      familiar: i.familiar,
+    }));
+    return { status: 'ok', rows, short: result.short, truncated: result.truncated };
+  }
+
+  private spotifyApi() {
+    if (this.session === null) return null;
+    return { client: createSpotifyClient({ fetch: this.deps.fetch, session: this.session, limiter: this.playlistLimiter, now: this.deps.now }) };
+  }
+
+  /** Asks Spotify for the opening tracks of each planned album. Reads the public catalogue; needs a login but not playlist permission. */
+  async findTracks(rows: readonly PlanRow[], perAlbum: number, onProgress?: (done: number, total: number) => void, signal?: AbortSignal): Promise<TracksOutcome> {
+    const api = this.spotifyApi();
+    if (api === null || !this.session?.isSignedIn()) return { status: 'failed', reason: 'signed-out' };
+    try {
+      const found = await findTracks(api, rows.map((r) => r.spotifyId), perAlbum, { ...(onProgress ? { onProgress } : {}), ...(signal ? { signal } : {}) });
+      return { status: 'found', ...found };
+    } catch (err) {
+      if (err instanceof SpotifyError) {
+        if (err.kind === 'unauthorised') this.session.clear();
+        return { status: 'failed', reason: err.kind, ...(err.retryAfterMs === undefined ? {} : { retryAfterMs: err.retryAfterMs }) };
+      }
+      return { status: 'failed', reason: 'network' };
+    }
+  }
+
+  /** Creates the playlist and adds the tracks. Only after the visitor confirmed; needs the playlist permission. */
+  async createPlaylist(input: { name: string; isPublic: boolean; uris: readonly string[] }, signal?: AbortSignal): Promise<PublishOutcome | { status: 'failed'; reason: 'signed-out' }> {
+    const api = this.spotifyApi();
+    if (api === null || !this.session?.isSignedIn()) return { status: 'failed', reason: 'signed-out' };
+    if (this.playlistAccess() !== 'ready') return { status: 'failed', reason: 'forbidden' };
+    const out = await publishPlaylist(api, input, signal);
+    if ((out.status === 'failed' || out.status === 'partial') && out.reason === 'unauthorised') this.session.clear();
+    return out;
   }
 
   private async matchIndex(): Promise<MatchIndex | null> {

@@ -31,13 +31,13 @@ Query parameters: `?debug` shows a frame-rate, draw-call, pixel-ratio and render
 
 - Selecting an artist lists its albums, oldest first; selecting a genre lists "Start here" albums with artist and year. This is local data only. An album with no known platform id carries a "no link" mark.
 - Clicking an album opens the listen dock (bottom left, in the same column as the selection panel and above the scrubber), selects its artist on the map and requests the cover from the Cover Art Archive. Escape closes the dock (a second Escape clears the selection); Hide collapses it and leaves a loaded player running; Close removes the player. Focus moves to the album title on open and back to the album row on close.
-- Your platform is chosen in the dock the first time and can be changed in the Controls panel. It is the only thing kept between visits (`localStorage`, key `music-visual.platform`).
+- Your platform is chosen in the dock the first time an album is opened, and can be changed there with Change platform. It is not in the Controls panel. It is the only thing kept between visits (`localStorage`, key `music-visual.platform`).
 - Open: "Open in <platform>" (a deep link in a new tab) when the album has an id there, "Search in <platform>" otherwise. For Apple Music with a barcode but no id, pressing Open first looks the id up (see below), then the button becomes the direct link; it is a second press because a browser may block a tab opened after a network wait. The Apple Music link carries no country code (`https://music.apple.com/album/<id>`); Apple redirects it to a storefront page (checked once: a 301 to the `us` storefront; what a visitor in another country gets was not checked).
 - Play here: click-to-load. Until pressed, the dock says which host will be contacted and that it may set cookies. The player is a sandboxed iframe (`allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox`; without `allow-same-origin` the Apple Music player stays blank) with `allow` limited to `encrypted-media` (Apple Music also `autoplay`, from its own embed snippet; unverified, as audio was not played). The frame uses the browser's default referrer policy, because YouTube answers error 153 without a referrer.
 - Fallback when the chosen platform has no id: Apple Music tries the barcode lookup first; then any other platform with an id, in the order Spotify, Tidal, YouTube Music, Apple Music, and the dock says so; otherwise only the search link. In this data, with Tidal chosen 12,613 albums use another platform and 4,710 have no id anywhere (4,710 is also the figure for Spotify and YouTube Music); with Apple Music chosen 19,239 have an id, 5,426 need the lookup, 385 fall back to another platform and 2,261 have only search.
 - Apple lookup: `https://itunes.apple.com/lookup?upc=<barcode>&entity=album`, only on a click (Open or Play here) and only when Apple Music is chosen, the album has a barcode and no Apple id. Limited to 12 calls a minute in the page (the API allows about 20), cached in memory and in `sessionStorage` (cleared when the tab closes). Only the collection id is read; preview URLs are not used. The API answers a barcode it does not know with nothing or, for some, a list of 14 to 24 unrelated albums, so a response of more than 3 results is treated as no match.
 - Ids are validated before they reach a URL or frame (digits for Apple and Tidal, 22 base62 characters for Spotify, `OLAK5uy_` plus 33 URL-safe characters for YouTube); text in search links is URL-encoded; the data never goes into `innerHTML`.
-- Album data (`public/data/albums/`) loads only when a node is first selected, as a separate chunk plus the albums manifest and file. The manifest is compared with the bundle's checksums and node counts first; on a mismatch the large file is not fetched, listening is hidden (including the platform choice in Controls) and the console warns. The check compares the albums manifest with the checksums that `manifest.json` claims; it never hashes `nodes.bin`, `edges.bin` or `labels.json` itself and does not require all three to be listed. It protects against a stale albums file, not against a partially deployed bundle.
+- Album data (`public/data/albums/`) loads only when a node is first selected, as a separate chunk plus the albums manifest and file. The manifest is compared with the bundle's checksums and node counts first; on a mismatch the large file is not fetched, listening is hidden and the console warns. The check compares the albums manifest with the checksums that `manifest.json` claims; it never hashes `nodes.bin`, `edges.bin` or `labels.json` itself and does not require all three to be listed. It protects against a stale albums file, not against a partially deployed bundle.
 
 ## Your library
 
@@ -49,6 +49,16 @@ Optional. Shows where your own music sits on the map: genres glow in proportion 
 - Nothing is stored and nothing is requested before the visitor presses Log in. Spotify's terms forbid keeping its data or training on it. The login and matching code is a separate chunk, fetched on first use.
 - Setup. Register an app in the Spotify Developer Dashboard with the redirect `http://127.0.0.1:5173/` (Spotify rejects `localhost`), copy `.env.example` to `.env.local` and set `VITE_SPOTIFY_CLIENT_ID`. Open the dev server at `http://127.0.0.1:5173/`, not `localhost`: the verifier waits in `sessionStorage`, which belongs to one origin, so the panel says where to go if the origin differs. For deployment add the production address as a second redirect URI and build with `VITE_SPOTIFY_REDIRECT_URI` set, or leave it unset to use the page's own address. While Spotify keeps the app in development mode only accounts added to it in the dashboard can log in.
 - Not verified here (needs a real account): the live API responses, the browser's CORS behaviour against `api.spotify.com`, token refresh against the live service, and what a revoked token returns.
+
+## Playlists
+
+Select genres or artists (shift-click for several), then "Make a playlist" in the selection panel.
+
+- Choose albums. Local: the planner (`library/playlist/planner.ts`) widens each selected genre to its subgenres (two levels by default), then ranks by reason (selected artists, artists linked by influence, "start here" albums, artists in the genres), then by how many selected nodes reach the candidate, then by notability. Albums are dealt out in rounds so no artist dominates, and only albums with a Spotify id are used. With a library loaded, a mix control steers the share of albums by artists you do not already have. Nothing goes to Spotify at this step.
+- Find tracks. One `GET /albums/{id}/tracks?limit=n` per album (Spotify removed the several-albums call for development-mode apps in February 2026), a few at a time. The tracks are the opening ones: Spotify no longer returns popularity for tracks, so there is nothing to rank them by. Needs the login and the playlist permission.
+- Confirm, then create. The visitor sees the track and album counts, edits the name and picks private (default) or public. Only then `POST /me/playlists` and `POST /playlists/{id}/items` in batches of 100. If adding stops part-way, the playlist is kept and reported as partial with its link.
+- Permission. The first login asks only for read access. "Allow playlist creation" runs a second login asking for `playlist-modify-private` and `playlist-modify-public`; the selection waits in `sessionStorage` (node numbers only, ten minutes, removed when read) so the panel comes back as it was.
+- Not verified here (needs a real account): the live responses of these calls, whether a development-mode app may use them, and whether `Retry-After` is readable across origins. The unit tests use made-up responses shaped like the documented ones; the browser check used a mocked `fetch`.
 
 ## Content-Security-Policy
 
@@ -91,14 +101,14 @@ src/
                          config (Spotify settings from the build and the page), messages (visitor-facing text), host (main chunk, loads
                          runtime on first use), runtime (lazy: login, provider, matching), auth/ (pkce, session with in-memory tokens,
                          callback), providers/spotify (injected fetch, clock and rate limiter), fixtures (API-shaped JSON),
-                         playlist/planner (pure: a selection to an ordered list of albums, not yet wired into the interface)
+                         playlist/ (planner: a selection to an ordered list of albums; publish: tracks of albums, create playlist, add items in batches of 100; text, name and resume helpers)
   scene/                 MapScene (renderer, frame scheduling, selection state), nodes, edges, bloom, picking, labelLayer,
                          node data textures, shared uniforms; pure, tested policy: scheduler (when to draw),
                          governor (pixel ratio, render scale, post cost), lod (detail by zoom), labelPlacement (rectangles)
   debug/                 probe (stage and GPU timers) and profile (scripted runs), used with ?debug
   shaders/               GLSL as strings: common, node and pick, edge, post (bloom, tone curve)
   controls/              cameraRig (pan, zoom at cursor, tilt, fly-to), pointer (mouse, wheel, touch)
-  ui/                    controlsPanel, account (login, coverage readout, paste list), readout, scrubber, search, about, hud, segmented, dom helpers
+  ui/                    controlsPanel, account (login, coverage readout, paste list), playlistBuilder, readout, scrubber, search, about, hud, segmented, dom helpers
   testing/               fixture manifest for tests
   styles.css             instrument-panel styling
 public/data/             the data bundle (read only here; produced by the Python pipeline)

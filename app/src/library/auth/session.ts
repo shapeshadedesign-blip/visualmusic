@@ -15,6 +15,8 @@ export class AuthError extends Error {
 interface Tokens {
   accessToken: string;
   refreshToken: string | null;
+  /** The permissions Spotify says it granted. */
+  scopes: readonly string[];
   /** ms since the epoch. */
   expiresAt: number;
 }
@@ -31,8 +33,9 @@ export interface SessionDeps {
 export const REFRESH_SKEW_MS = 60_000;
 const TIMEOUT_MS = 10_000;
 const TOKEN_TEXT = /^[\x21-\x7E]{1,4096}$/;
+const SCOPE_TEXT = /^[\x21-\x7E]+(?: [\x21-\x7E]+)*$/;
 
-function parseTokens(body: unknown, now: number, keepRefresh: string | null): Tokens {
+function parseTokens(body: unknown, now: number, keepRefresh: string | null, keepScopes: readonly string[]): Tokens {
   if (typeof body !== 'object' || body === null) throw new AuthError('bad-response', 'The token response was not an object');
   const b = body as Record<string, unknown>;
   const access = b.access_token;
@@ -46,7 +49,10 @@ function parseTokens(body: unknown, now: number, keepRefresh: string | null): To
     if (typeof b.refresh_token !== 'string' || !TOKEN_TEXT.test(b.refresh_token)) throw new AuthError('bad-response', 'The refresh token was not usable');
     refresh = b.refresh_token;
   }
-  return { accessToken: access, refreshToken: refresh, expiresAt: now + life * 1000 };
+  // A refresh answer may leave the scope out, meaning "unchanged".
+  let scopes = keepScopes;
+  if (typeof b.scope === 'string' && b.scope.length <= 1024) scopes = b.scope === '' ? [] : SCOPE_TEXT.test(b.scope) ? b.scope.split(' ') : keepScopes;
+  return { accessToken: access, refreshToken: refresh, scopes, expiresAt: now + life * 1000 };
 }
 
 /**
@@ -66,6 +72,12 @@ export class Session {
     return this.tokens !== null;
   }
 
+  /** Whether Spotify granted every one of these permissions to this login. */
+  hasScopes(needed: readonly string[]): boolean {
+    const have = this.tokens?.scopes ?? [];
+    return needed.every((s) => have.includes(s));
+  }
+
   onChange(fn: () => void): void {
     this.listeners.add(fn);
   }
@@ -81,7 +93,7 @@ export class Session {
       code_verifier: verifier,
     });
     if (generation !== this.generation) throw new AuthError('signed-out', 'The session was ended while the login finished');
-    this.tokens = parseTokens(body, this.deps.now(), null);
+    this.tokens = parseTokens(body, this.deps.now(), null, []);
     this.emit();
   }
 
@@ -130,7 +142,7 @@ export class Session {
     }
     // Logged out while the request was out: drop the answer, so the session stays ended.
     if (generation !== this.generation) throw new AuthError('signed-out', 'The session was ended during a refresh');
-    this.tokens = parseTokens(body, this.deps.now(), current.refreshToken);
+    this.tokens = parseTokens(body, this.deps.now(), current.refreshToken, current.scopes);
   }
 
   private async post(form: Record<string, string>): Promise<unknown> {
@@ -182,6 +194,8 @@ export interface LoginDeps {
   /** Sends the browser to the login page. */
   navigate: (url: string) => void;
   config: SpotifyConfig;
+  /** Asks for these permissions instead of the ones in `config`. */
+  scopes?: readonly string[];
 }
 
 export type LoginStart = { status: 'redirecting' } | { status: 'failed'; reason: 'storage-blocked' | 'crypto' };
@@ -200,6 +214,6 @@ export async function beginLogin(deps: LoginDeps): Promise<LoginStart> {
   }
   // Without somewhere to keep the verifier the callback could never finish, so do not leave the page.
   if (!savePending(deps.store, { state, verifier, startedAt: deps.now() })) return { status: 'failed', reason: 'storage-blocked' };
-  deps.navigate(buildAuthorizeUrl({ authorizeUrl: SPOTIFY_AUTHORIZE_URL, clientId: deps.config.clientId, redirectUri: deps.config.redirectUri, scopes: deps.config.scopes, state, challenge }));
+  deps.navigate(buildAuthorizeUrl({ authorizeUrl: SPOTIFY_AUTHORIZE_URL, clientId: deps.config.clientId, redirectUri: deps.config.redirectUri, scopes: deps.scopes ?? deps.config.scopes, state, challenge }));
   return { status: 'redirecting' };
 }

@@ -954,6 +954,87 @@ body.theme-mono .ramp-bar {
   color: var(--dim);
 }
 
+/* Playlist builder */
+.builder {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.builder h4 {
+  margin: 0 0 4px;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--dim);
+}
+.builder .note.error {
+  color: var(--warn);
+}
+.builder .note[hidden] {
+  display: none;
+}
+.builder-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0;
+}
+.builder-select,
+.builder-input {
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  padding: 2px 4px;
+  font: inherit;
+}
+.builder-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.builder-select:focus-visible,
+.builder-input:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+.builder-radio {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+}
+.plan-list {
+  margin: 4px 0;
+  padding-left: 18px;
+  max-height: 180px;
+  overflow-y: auto;
+  font-size: 10.5px;
+}
+.plan-list li {
+  margin: 2px 0;
+}
+.plan-title {
+  display: block;
+  color: var(--ink);
+}
+.plan-detail {
+  display: block;
+  color: var(--dim);
+}
+.builder .link-button.primary {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.builder .link-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.builder a.link-button {
+  display: inline-block;
+  color: var(--accent);
+  text-decoration: none;
+  margin-right: 6px;
+}
+
 /* Selection panel: add button, notes, and the one live region */
 .sr-only {
   position: absolute;
