@@ -24,7 +24,7 @@ Query parameters: `?debug` shows a frame-rate, draw-call, pixel-ratio and render
 - Hover: highlight and label. Click: select. Click empty space, press Escape, or use Clear to deselect.
 - `/` focuses the search box. Arrow keys and Enter pick a result; the camera flies to it.
 - Bottom bar: Play runs through time; the slider sets the latest year shown. Later nodes fade out on the GPU.
-- Right panel: colour lens (Genre family, Era), your platform (Tidal, Apple Music, Spotify, YouTube Music), quality (Auto, High, Low), unconnected genres, bloom, mono white theme, edge types, About and data.
+- Right panel: colour lens (Genre family, Era, and My library once a library is loaded), your library (see below), your platform (Tidal, Apple Music, Spotify, YouTube Music), quality (Auto, High, Low), unconnected genres, bloom, mono white theme, edge types, About and data.
 - Quality: Auto (default) draws at a pixel ratio of at most 1.5, with 2x multisampling, and draws a lower share of that resolution (0.8, then down to 0.5 if frames run over budget) while the camera moves, returning to full when the view settles. High draws at the full pixel ratio up to 2 with 4x multisampling and full bloom. Low draws at ratio 1 without multisampling and with the cheaper quarter-resolution bloom. The choice is not stored.
 
 ## Listening
@@ -39,6 +39,17 @@ Query parameters: `?debug` shows a frame-rate, draw-call, pixel-ratio and render
 - Ids are validated before they reach a URL or frame (digits for Apple and Tidal, 22 base62 characters for Spotify, `OLAK5uy_` plus 33 URL-safe characters for YouTube); text in search links is URL-encoded; the data never goes into `innerHTML`.
 - Album data (`public/data/albums/`) loads only when a node is first selected, as a separate chunk plus the albums manifest and file. The manifest is compared with the bundle's checksums and node counts first; on a mismatch the large file is not fetched, listening is hidden (including the platform choice in Controls) and the console warns. The check compares the albums manifest with the checksums that `manifest.json` claims; it never hashes `nodes.bin`, `edges.bin` or `labels.json` itself and does not require all three to be listed. It protects against a stale albums file, not against a partially deployed bundle.
 
+## Your library
+
+Optional. Shows where your own music sits on the map: genres glow in proportion to how many of your artists they hold, and the artists you listen to are lifted out of the dim rest. It adds a third colour lens, "My library", and a "My library only" switch that draws everything else almost black.
+
+- Sources. Paste a list of artists (one per line; numbers and bullets are ignored; a genre name on its own line counts as that genre), which needs no login and no network. Or log in with Spotify: top artists in the three time ranges (up to two pages of 50 each) and the last 50 plays. Spotify's API gives no longer history.
+- Matching. By MusicBrainz id where a source has one (none do yet), otherwise by name, folded for case, accents, "&" and "and", a leading "the" and punctuation. A name that fits more than one artist on the map is skipped and counted, never guessed. The panel shows "312 of 450 artists on the map" and the reasons for the gap. Genres come from the map, not from Spotify's `genres` field: each matched artist counts towards its anchor genre in full and towards each ancestor, halved at each step.
+- Login. Authorization Code with PKCE (S256) and no client secret, entirely in the browser. Only the PKCE verifier and `state` are kept across the redirect, in `sessionStorage`, and are removed when the visitor returns. Tokens live in memory only, are refreshed in the page, and are lost on reload. A login callback is read and removed from the address bar and history before anything else runs (`main.ts`). A `state` mismatch, a tampered or repeated parameter, `?error=access_denied` and blocked storage each end in a plain message, not a login.
+- Nothing is stored and nothing is requested before the visitor presses Log in. Spotify's terms forbid keeping its data or training on it. The login and matching code is a separate chunk, fetched on first use.
+- Setup. Register an app in the Spotify Developer Dashboard with the redirect `http://127.0.0.1:5173/` (Spotify rejects `localhost`), copy `.env.example` to `.env.local` and set `VITE_SPOTIFY_CLIENT_ID`. Open the dev server at `http://127.0.0.1:5173/`, not `localhost`: the verifier waits in `sessionStorage`, which belongs to one origin, so the panel says where to go if the origin differs. For deployment add the production address as a second redirect URI and build with `VITE_SPOTIFY_REDIRECT_URI` set, or leave it unset to use the page's own address. While Spotify keeps the app in development mode only accounts added to it in the dashboard can log in.
+- Not verified here (needs a real account): the live API responses, the browser's CORS behaviour against `api.spotify.com`, token refresh against the live service, and what a revoked token returns.
+
 ## Content-Security-Policy
 
 Recommended for deployment (a response header; adjust the origin list if a host changes). It was checked against the production build with album lists, the cover and a YouTube Music player. Do not add it to `index.html` or the Vite dev server, whose client needs inline scripts and a WebSocket.
@@ -49,7 +60,7 @@ script-src 'self';
 style-src 'self';
 style-src-attr 'unsafe-inline';
 img-src 'self' data: https://coverartarchive.org https://archive.org https://*.archive.org;
-connect-src 'self' https://itunes.apple.com;
+connect-src 'self' https://itunes.apple.com https://accounts.spotify.com https://api.spotify.com;
 frame-src https://open.spotify.com https://embed.music.apple.com https://embed.tidal.com https://www.youtube-nocookie.com;
 font-src 'self';
 object-src 'none';
@@ -58,8 +69,8 @@ form-action 'none';
 frame-ancestors 'none'
 ```
 
-- `img-src`: the Cover Art Archive redirects to archive.org and then to a numbered `*.archive.org` host, so all three are needed.
-- `connect-src`: the iTunes lookup. Everything else is read from this origin.
+- `img-src`: the Cover Art Archive redirects to archive.org and then to a numbered `*.archive.org` host, so all three are needed. `i.scdn.co` (Spotify artwork) is not needed, because artist images are not used; add it only if that changes.
+- `connect-src`: the iTunes lookup, and the Spotify login (`accounts.spotify.com`, the token exchange and refresh) and Web API (`api.spotify.com`, top artists and recently played). The Spotify hosts are only contacted after the visitor presses Log in. Everything else is read from this origin. Going to the Spotify login page is a navigation, not a fetch, so it needs no directive here (`form-action 'none'` does not affect it).
 - `style-src-attr`: the interface sets colours with `style` attributes.
 - Also send `Referrer-Policy: strict-origin-when-cross-origin` and `X-Content-Type-Options: nosniff`.
 
@@ -75,14 +86,18 @@ src/
   listen/                platforms (ids, links, embeds, fallback order), albumData (decode, lists), fingerprint and loadAlbums
                          (bundle match), itunes and rateLimiter (Apple id by barcode), preference (the stored platform), cover,
                          host (main chunk, loads the rest on first selection), controller and dock (lazy chunk; DOM)
-  lenses/                lens interface and the two lenses, family palette, OKLCH colour helpers
+  lenses/                lens interface, lens registry (lenses can be added after load) and the two built-in lenses, the library lens, family palette, OKLCH colour helpers
+  library/               your library: types (snapshot, provider), matcher (names to artist nodes, genre rollup), genreAlias, paste,
+                         config (Spotify settings from the build and the page), messages (visitor-facing text), host (main chunk, loads
+                         runtime on first use), runtime (lazy: login, provider, matching), auth/ (pkce, session with in-memory tokens,
+                         callback), providers/spotify (injected fetch, clock and rate limiter), fixtures (API-shaped JSON)
   scene/                 MapScene (renderer, frame scheduling, selection state), nodes, edges, bloom, picking, labelLayer,
                          node data textures, shared uniforms; pure, tested policy: scheduler (when to draw),
                          governor (pixel ratio, render scale, post cost), lod (detail by zoom), labelPlacement (rectangles)
   debug/                 probe (stage and GPU timers) and profile (scripted runs), used with ?debug
   shaders/               GLSL as strings: common, node and pick, edge, post (bloom, tone curve)
   controls/              cameraRig (pan, zoom at cursor, tilt, fly-to), pointer (mouse, wheel, touch)
-  ui/                    controlsPanel, readout, scrubber, search, about, hud, segmented, dom helpers
+  ui/                    controlsPanel, account (login, coverage readout, paste list), readout, scrubber, search, about, hud, segmented, dom helpers
   testing/               fixture manifest for tests
   styles.css             instrument-panel styling
 public/data/             the data bundle (read only here; produced by the Python pipeline)
@@ -114,4 +129,4 @@ Profile in a real browser window on the real screen: headless Chrome and softwar
 
 ## Deliberately left out
 
-Platform lenses, listening-history import, audio previews, a player API (the dock only embeds players), a light theme, a regroup animation, 3D galaxy mode, edge bundling beyond per-edge arcs, tiled or streamed data, a worker for the first-load decode, touch hover, and an accessible text alternative to the canvas (the search box and readout are the keyboard route in). Labels come from `labels.json` and load after the first frame.
+Listening-history import (the library overlay reads top artists and recent plays only), audio previews, a player API (the dock only embeds players), a light theme, a regroup animation, 3D galaxy mode, edge bundling beyond per-edge arcs, tiled or streamed data, a worker for the first-load decode, touch hover, and an accessible text alternative to the canvas (the search box and readout are the keyboard route in). Labels come from `labels.json` and load after the first frame.

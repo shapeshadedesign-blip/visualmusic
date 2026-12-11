@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest';
+import type { Labels, LabelState } from '../data/labels';
+import { PENDING_KEY } from './auth/callback';
+import type { CryptoLike } from './auth/pkce';
+import { resolveSpotifyConfig } from './config';
+import long from './fixtures/spotify-top-long.json';
+import mediumOne from './fixtures/spotify-top-medium-page1.json';
+import mediumTwo from './fixtures/spotify-top-medium-page2.json';
+import recent from './fixtures/spotify-recently-played.json';
+import short from './fixtures/spotify-top-short.json';
+import { LibraryHost } from './host';
+import type { GraphView } from './matcher';
+import { LibraryRuntime, type RuntimeDeps } from './runtime';
+
+const NAMES = ['rock music', 'post-rock', 'Radiohead', 'Björk', 'Sigur Rós', 'Boards of Canada', 'Mono', 'Mono', 'The The', 'Beyoncé'];
+const KIND = [0, 0, 1, 1, 1, 1, 1, 1, 1, 1];
+const labels: Labels = { ids: NAMES.map((_, i) => `x:${i}`), mbids: NAMES.map(() => null), labels: NAMES };
+const graph: GraphView = { count: NAMES.length, nodes: { kind: KIND, parent: [-1, 0, -1, -1, -1, -1, -1, -1, -1, -1], anchor: [-1, -1, 0, 1, 1, 1, 1, 1, 0, 0] } };
+
+const ID = '0123456789abcdef0123456789abcdef';
+const spotify = resolveSpotifyConfig({ VITE_SPOTIFY_CLIENT_ID: ID }, { origin: 'http://127.0.0.1:5173', protocol: 'http:', hostname: '127.0.0.1', port: '5173' }, '/');
+
+function memoryStore() {
+  const data = new Map<string, string>();
+  return { data, getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) };
+}
+const json = (b: unknown, status = 200): Response => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
+
+function setup(over: Partial<RuntimeDeps> = {}, state: LabelState = { status: 'ready', labels }) {
+  const store = memoryStore();
+  const navigated: string[] = [];
+  const requests: string[] = [];
+  const fetchFn = ((url: string) => {
+    requests.push(url);
+    if (url.includes('/api/token')) return Promise.resolve(json({ access_token: 'tok', token_type: 'Bearer', expires_in: 3600, refresh_token: 'rt' }));
+    if (url.includes('offset=50')) return Promise.resolve(json(mediumTwo));
+    if (url.includes('medium_term')) return Promise.resolve(json(mediumOne));
+    if (url.includes('short_term')) return Promise.resolve(json(short));
+    if (url.includes('long_term')) return Promise.resolve(json(long));
+    if (url.includes('recently-played')) return Promise.resolve(json(recent));
+    return Promise.reject(new Error(`unexpected ${url}`));
+  }) as unknown as typeof fetch;
+  const names = { state, load: () => Promise.resolve() };
+  const deps: RuntimeDeps = { graph, names, spotify, fetch: fetchFn, crypto: globalThis.crypto as unknown as CryptoLike, store, now: () => 1_000_000, navigate: (u) => void navigated.push(u), ...over };
+  return { rt: new LibraryRuntime(deps), store, navigated, requests, deps };
+}
+
+describe('paste source', () => {
+  it('matches a pasted list without any login or network', async () => {
+    const t = setup();
+    const out = await t.rt.loadPasted('Radiohead\nBjörk\nMono\nNobody\nrock music');
+    expect(out.status).toBe('loaded');
+    if (out.status !== 'loaded') return;
+    expect(out.library.coverage).toEqual({ total: 5, matched: 2, genres: 1, ambiguous: 1, unmatched: 1, unnamed: 0 });
+    expect(out.library.source).toBe('paste');
+    expect(out.library.weights).toHaveLength(NAMES.length);
+    expect(out.library.weights[2]).toBeGreaterThan(0);
+    expect(t.requests).toEqual([]);
+    expect(t.store.data.size).toBe(0);
+  });
+
+  it('fails on an empty list without matching', async () => {
+    expect(await setup().rt.loadPasted('  \n ')).toEqual({ status: 'failed', reason: 'empty' });
+  });
+
+  it('says so when the names are not available, instead of matching against nothing', async () => {
+    const t = setup({ names: { state: { status: 'failed', message: 'x' }, load: () => Promise.resolve() } });
+    expect(await t.rt.loadPasted('Radiohead')).toEqual({ status: 'failed', reason: 'names-unavailable' });
+  });
+
+  it('waits for names that are still loading', async () => {
+    const names = { state: { status: 'loading' } as LabelState, load: () => { names.state = { status: 'ready', labels }; return Promise.resolve(); } };
+    const out = await setup({ names }).rt.loadPasted('Radiohead');
+    expect(out.status).toBe('loaded');
+  });
+});
+
+describe('Spotify login and load', () => {
+  it('starts a login by parking the verifier and navigating to Spotify, and requests nothing', async () => {
+    const t = setup();
+    expect(await t.rt.startLogin()).toEqual({ status: 'redirecting' });
+    expect(t.navigated).toHaveLength(1);
+    expect(t.navigated[0]).toMatch(/^https:\/\/accounts\.spotify\.com\/authorize\?/);
+    expect(t.store.data.has(PENDING_KEY)).toBe(true);
+    expect(t.requests).toEqual([]);
+  });
+
+  it('completes the round trip: callback, tokens in memory, library from the fixtures', async () => {
+    const t = setup();
+    await t.rt.startLogin();
+    const state = new URL(t.navigated[0] as string).searchParams.get('state') as string;
+    expect(await t.rt.finishLogin({ kind: 'code', code: 'abc', state })).toEqual({ status: 'signed-in' });
+    expect(t.rt.signedIn()).toBe(true);
+    const out = await t.rt.loadSpotify();
+    expect(out.status).toBe('loaded');
+    if (out.status !== 'loaded') return;
+    // Radiohead, Björk, Sigur Rós, Boards of Canada, The The and Beyoncé are on this tiny map; Mono is ambiguous (two entries, one name) and one artist has no name.
+    expect(out.library.coverage).toEqual({ total: 9, matched: 6, genres: 0, ambiguous: 2, unmatched: 0, unnamed: 1 });
+    // Nothing from Spotify, and no token, ever reaches storage.
+    expect(JSON.stringify([...t.store.data])).not.toContain('tok');
+    expect(t.store.data.size).toBe(0);
+  });
+
+  it('refuses a callback whose state does not match, and stays signed out', async () => {
+    const t = setup();
+    await t.rt.startLogin();
+    expect(await t.rt.finishLogin({ kind: 'code', code: 'abc', state: 'someone-elses-state' })).toEqual({ status: 'failed', reason: 'state-mismatch' });
+    expect(t.rt.signedIn()).toBe(false);
+    expect(t.requests.some((r) => r.includes('/api/token'))).toBe(false);
+  });
+
+  it('will not load a library when signed out', async () => {
+    expect(await setup().rt.loadSpotify()).toEqual({ status: 'failed', reason: 'signed-out' });
+  });
+
+  it('forgets the session on logout', async () => {
+    const t = setup();
+    await t.rt.startLogin();
+    const state = new URL(t.navigated[0] as string).searchParams.get('state') as string;
+    await t.rt.finishLogin({ kind: 'code', code: 'abc', state });
+    t.rt.logout();
+    expect(t.rt.signedIn()).toBe(false);
+    expect(await t.rt.loadSpotify()).toEqual({ status: 'failed', reason: 'signed-out' });
+  });
+
+  it('reports a login that cannot start: blocked storage, no crypto, or a build without a client id', async () => {
+    expect(await setup({ store: null }).rt.startLogin()).toEqual({ status: 'failed', reason: 'storage-blocked' });
+    expect(await setup({ crypto: null }).rt.startLogin()).toEqual({ status: 'failed', reason: 'crypto' });
+    const none = resolveSpotifyConfig({}, { origin: 'http://127.0.0.1:5173', protocol: 'http:', hostname: '127.0.0.1', port: '5173' }, '/');
+    expect(await setup({ spotify: none }).rt.startLogin()).toEqual({ status: 'unavailable', reason: 'no-client-id' });
+  });
+
+  it('still reads and rejects a callback when the build has no login settings', async () => {
+    const none = resolveSpotifyConfig({}, { origin: 'http://127.0.0.1:5173', protocol: 'http:', hostname: '127.0.0.1', port: '5173' }, '/');
+    const t = setup({ spotify: none });
+    expect(await t.rt.finishLogin({ kind: 'error', error: 'access_denied', description: null })).toEqual({ status: 'denied' });
+    expect(await t.rt.finishLogin({ kind: 'invalid' })).toEqual({ status: 'failed', reason: 'tampered' });
+    expect(await t.rt.finishLogin({ kind: 'code', code: 'c', state: 's' })).toEqual({ status: 'failed', reason: 'no-pending' });
+  });
+
+  it('passes a rate limit from Spotify through with the wait', async () => {
+    const t = setup();
+    await t.rt.startLogin();
+    const state = new URL(t.navigated[0] as string).searchParams.get('state') as string;
+    const limited = ((url: string) => (url.includes('/api/token') ? Promise.resolve(json({ access_token: 'tok', token_type: 'Bearer', expires_in: 3600, refresh_token: 'rt' })) : Promise.resolve(new Response('', { status: 429, headers: { 'Retry-After': '12' } })))) as unknown as typeof fetch;
+    const rt = new LibraryRuntime({ ...t.deps, fetch: limited });
+    await rt.startLogin();
+    const s2 = new URL(t.navigated[1] as string).searchParams.get('state') as string;
+    expect(state).not.toBe(s2);
+    await rt.finishLogin({ kind: 'code', code: 'abc', state: s2 });
+    expect(await rt.loadSpotify()).toEqual({ status: 'failed', reason: 'rate-limited', retryAfterMs: 12_000 });
+  });
+});
+
+describe('LibraryHost', () => {
+  it('loads the runtime on first use, not before, and gives the same answers', async () => {
+    const t = setup();
+    const host = new LibraryHost(t.deps);
+    expect(host.signedIn()).toBe(false);
+    expect(t.navigated).toHaveLength(0);
+    expect((await host.loadPasted('Radiohead')).status).toBe('loaded');
+    expect(await host.loadSpotify()).toEqual({ status: 'failed', reason: 'signed-out' });
+    host.logout();
+  });
+});

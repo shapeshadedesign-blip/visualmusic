@@ -3,10 +3,12 @@ import { yearToT } from '../data/years';
 import { rampAt, type RGB } from './color';
 import { familyPalette } from './palette';
 
-/** A lens maps a node to a colour. Later lenses (platform categories) implement the same interface. */
+/** A lens maps a node to a colour. Lenses made after load (the library lens) implement the same interface. */
 export interface Lens {
   id: string;
   label: string;
+  /** How the legend is drawn: one swatch per entry (default) or a continuous bar with labels at `at`. */
+  legendStyle?: 'swatches' | 'ramp';
   /** Called once per graph; returns the per-node colour function. */
   prepare(graph: Graph): (node: number, out: RGB) => void;
   /** Legend entries for the interface. */
@@ -51,6 +53,7 @@ export const familyLens: Lens = {
 export const eraLens: Lens = {
   id: 'era',
   label: 'Era',
+  legendStyle: 'ramp',
   prepare(g) {
     const z = g.manifest.zMap;
     return (i, out) => {
@@ -66,7 +69,51 @@ export const eraLens: Lens = {
   },
 };
 
-export const LENSES: Lens[] = [familyLens, eraLens];
+/** The lenses every visit has. The family lens is first, so it is the default. */
+export const BUILTIN_LENSES: readonly Lens[] = [familyLens, eraLens];
+
+/**
+ * The lenses on offer, which can grow after the page loads (the library lens exists only once a library is
+ * loaded). Adding a lens with an id already present replaces it in place, so the order the visitor sees holds.
+ */
+export class LensRegistry {
+  private lenses: Lens[];
+  private readonly listeners = new Set<() => void>();
+
+  constructor(initial: readonly Lens[] = BUILTIN_LENSES) {
+    this.lenses = [...initial];
+  }
+
+  list(): readonly Lens[] {
+    return this.lenses;
+  }
+
+  get(id: string): Lens | undefined {
+    return this.lenses.find((l) => l.id === id);
+  }
+
+  add(lens: Lens): void {
+    const at = this.lenses.findIndex((l) => l.id === lens.id);
+    if (at >= 0) this.lenses = this.lenses.map((l, i) => (i === at ? lens : l));
+    else this.lenses = [...this.lenses, lens];
+    this.emit();
+  }
+
+  /** Removes a lens. The first lens can never be removed: it is the fallback. */
+  remove(id: string): void {
+    if (this.lenses[0]?.id === id || !this.lenses.some((l) => l.id === id)) return;
+    this.lenses = this.lenses.filter((l) => l.id !== id);
+    this.emit();
+  }
+
+  onChange(fn: () => void): void {
+    this.listeners.add(fn);
+  }
+
+  private emit(): void {
+    this.listeners.forEach((fn) => fn());
+  }
+}
 
 /** Writes RGBA8 colours (alpha 255) for every node; this is the only per-node colour work, run on lens change. */
 export function fillColours(lens: Lens, g: Graph, out: Uint8Array): void {

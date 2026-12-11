@@ -5,6 +5,7 @@ const PRIVACY_POINTS = [
   'Opening an album asks the Cover Art Archive (coverartarchive.org, which hands over to archive.org) for its cover. Your browser contacts them directly, so they see your IP address. No referrer is sent.',
   'Open in your platform is a link. Nothing is contacted until you follow it, and it opens in a new tab.',
   'Play here loads the player from your chosen platform (Spotify, Apple Music, Tidal or YouTube Music) only after you press it. That provider sees your IP address and may set cookies. The player runs in a sandboxed frame.',
+  'Your library is optional. Pasting a list of artists needs no login and sends nothing anywhere: the names are matched to the map in this page. Logging in with Spotify happens only when you press the button. It sends you to accounts.spotify.com, and then this page reads your top artists and recent plays from api.spotify.com, and nothing else. Access is read-only, there is no server, and the login keeps no secret.',
   'For Apple Music, when an album has a barcode but no Apple Music link in the data, Open or Play here asks Apple’s iTunes lookup (itunes.apple.com) for the album id, sending only the barcode. Preview audio from that service is not used.',
 ];
 
@@ -36,7 +37,8 @@ export function createAbout(manifest: Manifest, synthetic: boolean): { el: HTMLD
     h('h3', { text: 'Listening and privacy' }),
     h('p', { text: 'Nothing is requested from other sites until you click an album. Browsing the map, selecting genres and artists and reading album lists only use files served with this page.' }),
     h('ul', { class: 'licences' }, ...PRIVACY_POINTS.map((t) => h('li', { text: t }))),
-    h('p', { class: 'note', text: 'The only thing kept between visits is your platform choice, in this browser’s local storage. While the tab is open, Apple lookups are also remembered in session storage so the same barcode is not asked twice; closing the tab clears them. There is no server, no account and no analytics.' }),
+    h('p', { class: 'note', text: 'The only thing kept between visits is your platform choice, in this browser’s local storage. While the tab is open, Apple lookups are also remembered in session storage so the same barcode is not asked twice; closing the tab clears them. There is no server, no account of ours and no analytics.' }),
+    h('p', { class: 'note', text: 'Your library is never stored. Spotify tokens and the artists read from Spotify or pasted by you live in this page’s memory only, so reloading or closing the tab forgets them. The one thing that crosses the login redirect is a one-time random code and check value in session storage, removed as soon as you return. Spotify’s terms do not allow keeping its data or using it to train models, and this page does neither. Log out here, and remove the app in the apps page of your Spotify account, to end access.' }),
     h('p', { class: 'note', text: 'Album lists come from MusicBrainz core data (CC0). Platform ids are used only to link out. Covers come from the Cover Art Archive.' }),
     h('h3', { text: 'This bundle' }),
     h('dl', { class: 'kv' },

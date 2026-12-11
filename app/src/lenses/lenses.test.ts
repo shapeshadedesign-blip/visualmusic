@@ -4,7 +4,8 @@ import type { NodeColumns, RawBundle } from '../data/types';
 import { TEST_MANIFEST } from '../testing/fixtures';
 import { colourDistance, oklchToSrgb, ramp, type RGB } from './color';
 import { yearToT } from '../data/years';
-import { LENSES, eraColour, eraLens, familyLens, fillColours } from './lens';
+import { BUILTIN_LENSES, LensRegistry, eraColour, eraLens, familyLens, fillColours, type Lens } from './lens';
+import { LIBRARY_LENS_ID, makeLibraryLens } from './library';
 import { familyPalette } from './palette';
 
 const families = TEST_MANIFEST.families;
@@ -97,8 +98,9 @@ describe('lenses', () => {
   const g = tinyGraph();
 
   it('lists the family lens first, so it is the default', () => {
-    expect(LENSES[0]).toBe(familyLens);
-    expect(LENSES.map((l) => l.id)).toEqual(['family', 'era']);
+    expect(BUILTIN_LENSES[0]).toBe(familyLens);
+    expect(BUILTIN_LENSES.map((l) => l.id)).toEqual(['family', 'era']);
+    expect(new LensRegistry().list().map((l) => l.id)).toEqual(['family', 'era']);
   });
 
   it('colours a node by its family under the family lens', () => {
@@ -135,5 +137,104 @@ describe('lenses', () => {
 
   it('offers a legend entry per family under the family lens', () => {
     expect(familyLens.legend(g)).toHaveLength(families.length);
+  });
+});
+
+describe('lens registry', () => {
+  const extra = (id: string, label = id): Lens => ({ id, label, prepare: () => () => {}, legend: () => [] });
+
+  it('starts with the built-in lenses and does not share its list with the constant', () => {
+    const r = new LensRegistry();
+    r.add(extra('library'));
+    expect(BUILTIN_LENSES.map((l) => l.id)).toEqual(['family', 'era']);
+    expect(r.list().map((l) => l.id)).toEqual(['family', 'era', 'library']);
+  });
+
+  it('replaces a lens that has the same id in place and keeps the order', () => {
+    const r = new LensRegistry();
+    r.add(extra('library', 'first'));
+    r.add(extra('other'));
+    r.add(extra('library', 'second'));
+    expect(r.list().map((l) => l.label)).toEqual(['Genre family', 'Era', 'second', 'other']);
+  });
+
+  it('tells listeners about every change, and only real changes', () => {
+    const r = new LensRegistry();
+    let calls = 0;
+    r.onChange(() => calls++);
+    r.add(extra('library'));
+    r.remove('library');
+    r.remove('library');
+    r.remove('nothing');
+    expect(calls).toBe(2);
+  });
+
+  it('never removes the first lens, which is the fallback', () => {
+    const r = new LensRegistry();
+    r.remove('family');
+    expect(r.list()[0]).toBe(familyLens);
+    expect(r.get('era')).toBe(eraLens);
+    expect(r.get('missing')).toBeUndefined();
+  });
+
+  it('draws the era legend as a ramp and the others as swatches', () => {
+    expect(eraLens.legendStyle).toBe('ramp');
+    expect(familyLens.legendStyle).toBeUndefined();
+  });
+});
+
+describe('library lens', () => {
+  const g = tinyGraph();
+  const lum = (c: RGB) => c[0] + c[1] + c[2];
+  const colourOf = (lens: Lens, i: number): RGB => {
+    const out: RGB = [0, 0, 0];
+    lens.prepare(g)(i, out);
+    return out;
+  };
+
+  it('has its own id and label', () => {
+    const lens = makeLibraryLens([0, 0, 0]);
+    expect(lens.id).toBe(LIBRARY_LENS_ID);
+    expect(lens.label).toBe('My library');
+  });
+
+  it('draws genres brighter as their share of the library grows', () => {
+    const lens = makeLibraryLens([0.1, 0.9, 0]);
+    expect(lum(colourOf(lens, 1))).toBeGreaterThan(lum(colourOf(lens, 0)));
+  });
+
+  it('makes nodes outside the library recede, and more so with "my library only"', () => {
+    const w = [1, 0, 0];
+    const normal = colourOf(makeLibraryLens(w), 1);
+    const only = colourOf(makeLibraryLens(w, { libraryOnly: true }), 1);
+    expect(lum(normal)).toBeLessThan(lum(colourOf(makeLibraryLens(w), 0)));
+    expect(lum(only)).toBeLessThan(lum(normal));
+    expect(lum(only)).toBeGreaterThan(0);
+  });
+
+  it('keeps the family hue of a node in the library, so colour still means family', () => {
+    const lens = makeLibraryLens([0, 0.6, 0]);
+    const pop = familyPalette(families)[nameIdx('Pop')] as RGB;
+    const c = colourOf(lens, 1);
+    // Same ordering of channels as the family colour, which a uniform scale or lift towards white preserves.
+    const order = (v: RGB) => [0, 1, 2].sort((a, b) => v[a]! - v[b]!);
+    expect(order(c)).toEqual(order(pop));
+  });
+
+  it('writes opaque colours for every node through fillColours, with weights of any length', () => {
+    const out = new Uint8Array(g.count * 4).fill(7);
+    fillColours(makeLibraryLens([1]), g, out);
+    for (let i = 0; i < g.count; i++) expect(out[4 * i + 3]).toBe(255);
+  });
+
+  it('treats a missing, negative or NaN weight as not in the library', () => {
+    const lens = makeLibraryLens([Number.NaN, -1]);
+    const none = makeLibraryLens([0, 0, 0]);
+    for (const i of [0, 1, 2]) expect(colourOf(lens, i)).toEqual(colourOf(none, i));
+  });
+
+  it('has a legend that names the library states, in both modes', () => {
+    expect(makeLibraryLens([]).legend(g).map((e) => e.label)).toContain('Not in your library');
+    expect(makeLibraryLens([], { libraryOnly: true }).legend(g).length).toBe(4);
   });
 });

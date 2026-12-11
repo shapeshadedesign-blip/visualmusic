@@ -1,0 +1,62 @@
+{
+  "href": "https://api.spotify.com/v1/me/top/artists?limit=50&offset=50&time_range=medium_term",
+  "limit": 50,
+  "next": null,
+  "offset": 50,
+  "previous": "https://api.spotify.com/v1/me/top/artists?limit=50&offset=0&time_range=medium_term",
+  "total": 4,
+  "items": [
+    {
+      "external_urls": {
+        "spotify": "https://open.spotify.com/artist/6u3q4MKxdQ0hX2NSgwS0Ay"
+      },
+      "followers": {
+        "href": null,
+        "total": 1000000
+      },
+      "genres": [
+        "art rock",
+        "alternative rock"
+      ],
+      "href": "https://api.spotify.com/v1/artists/6u3q4MKxdQ0hX2NSgwS0Ay",
+      "id": "6u3q4MKxdQ0hX2NSgwS0Ay",
+      "images": [
+        {
+          "height": 640,
+          "url": "https://i.scdn.co/image/ab6761610000e5eb0000000000000000",
+          "width": 640
+        }
+      ],
+      "name": "The The",
+      "popularity": 60,
+      "type": "artist",
+      "uri": "spotify:artist:6u3q4MKxdQ0hX2NSgwS0Ay"
+    },
+    {
+      "external_urls": {
+        "spotify": "https://open.spotify.com/artist/5K4W6rqBFWDnAN6FQUkS6x"
+      },
+      "followers": {
+        "href": null,
+        "total": 1000000
+      },
+      "genres": [
+        "art rock",
+        "alternative rock"
+      ],
+      "href": "https://api.spotify.com/v1/artists/5K4W6rqBFWDnAN6FQUkS6x",
+      "id": "5K4W6rqBFWDnAN6FQUkS6x",
+      "images": [
+        {
+          "height": 640,
+          "url": "https://i.scdn.co/image/ab6761610000e5eb0000000000000000",
+          "width": 640
+        }
+      ],
+      "name": "Mono",
+      "popularity": 60,
+      "type": "artist",
+      "uri": "spotify:artist:5K4W6rqBFWDnAN6FQUkS6x"
+    }
+  ]
+}

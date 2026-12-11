@@ -9,3 +9,7 @@ spike/data/
 spike/out/
 __pycache__/
 *.pyc
+
+# Local environment values (Spotify client id and redirect), see app/.env.example
+.env.local
+.env.*.local

@@ -856,3 +856,65 @@ body.theme-mono .ramp-bar {
     animation: none !important;
   }
 }
+
+/* Account and library section */
+.row[hidden] {
+  display: none;
+}
+.lenses {
+  flex-wrap: wrap;
+}
+.lenses button {
+  flex: 1 1 auto;
+}
+.account .coverage {
+  margin: 2px 0;
+  color: var(--accent);
+}
+.account .note.error {
+  color: var(--warn);
+}
+.account .note[hidden] {
+  display: none;
+}
+.coverage-details {
+  margin: 0 0 6px;
+  padding-left: 14px;
+  color: var(--dim);
+  font-size: 10.5px;
+}
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+.account .link-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.paste-box {
+  margin: 6px 0;
+}
+.paste-box summary {
+  cursor: pointer;
+  color: var(--dim);
+}
+.paste-box summary:hover {
+  color: var(--accent);
+}
+.paste {
+  display: block;
+  width: 100%;
+  margin: 4px 0 6px;
+  resize: vertical;
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  padding: 4px 6px;
+  font: inherit;
+}
+.paste:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}

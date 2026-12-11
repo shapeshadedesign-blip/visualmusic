@@ -4,7 +4,12 @@ import { fetchLabels, LabelStore } from './data/labels';
 import { generateStress, syntheticLabels } from './data/stress';
 import type { RawBundle } from './data/types';
 import { KIND_ARTIST, KIND_GENRE, NODE_FLAG_ISLAND } from './data/types';
-import { LENSES, familyLens } from './lenses/lens';
+import { LensRegistry, familyLens } from './lenses/lens';
+import { LIBRARY_LENS_ID, makeLibraryLens } from './lenses/library';
+import type { CallbackParams } from './library/auth/callback';
+import { resolveSpotifyConfig } from './library/config';
+import { browserSessionStorage, LibraryHost } from './library/host';
+import type { LoadedLibrary } from './library/runtime';
 import { ListenHost } from './listen/host';
 import { PlatformPreference, browserLocalStorage } from './listen/preference';
 import { familyPalette } from './lenses/palette';
@@ -14,6 +19,7 @@ import type { Quality } from './scene/governor';
 import { MapScene } from './scene/mapScene';
 import type { Params } from './params';
 import { createAbout } from './ui/about';
+import { createAccount } from './ui/account';
 import { createControlsPanel, type ControlsState } from './ui/controlsPanel';
 import { h, rgbCss } from './ui/dom';
 import { createHud } from './ui/hud';
@@ -55,7 +61,7 @@ async function loadData(params: Params, progress: (m: string) => void): Promise<
   return generateStress(manifest, params.stress);
 }
 
-export async function startApp(root: HTMLElement, params: Params): Promise<void> {
+export async function startApp(root: HTMLElement, params: Params, callback: CallbackParams = { kind: 'none' }): Promise<void> {
   const b = boot(root);
   let raw: RawBundle;
   try {
@@ -68,7 +74,7 @@ export async function startApp(root: HTMLElement, params: Params): Promise<void>
   await new Promise((r) => requestAnimationFrame(() => r(null)));
   try {
     const graph = buildGraph(raw);
-    mount(root, graph, params);
+    mount(root, graph, params, callback);
     b.done();
   } catch (err) {
     console.error(err);
@@ -76,14 +82,15 @@ export async function startApp(root: HTMLElement, params: Params): Promise<void>
   }
 }
 
-function mount(root: HTMLElement, graph: Graph, params: Params): void {
+function mount(root: HTMLElement, graph: Graph, params: Params, callback: CallbackParams): void {
   const synthetic = params.stress !== null;
   const stage = h('div', { class: 'stage' });
   root.appendChild(stage);
 
   const names = new LabelStore(() => (synthetic ? Promise.resolve(syntheticLabels(graph.nodes, graph.manifest)) : fetchLabels(BASE)));
   const palette = familyPalette(graph.manifest.families);
-  const state: ControlsState = { lens: familyLens.id, quality: 'auto' as Quality, bloom: true, mono: false, showIsland: false, edgeOn: new Array<boolean>(8).fill(true) };
+  const state: ControlsState = { lens: familyLens.id, quality: 'auto' as Quality, bloom: true, mono: false, showIsland: false, edgeOn: new Array<boolean>(8).fill(true), libraryOnly: false };
+  const lenses = new LensRegistry();
   let selected: number | null = null;
   let hovered = -1;
 
@@ -162,13 +169,52 @@ function mount(root: HTMLElement, graph: Graph, params: Params): void {
   });
 
   const about = createAbout(graph.manifest, synthetic);
-  const controls = createControlsPanel(graph, LENSES, state, {
-    onLens: (id) => {
-      const lens = LENSES.find((l) => l.id === id);
-      if (!lens) return;
-      state.lens = id;
-      scene.setLens(lens);
-      controls.setLegend(lens, graph);
+
+  // The library (login or a pasted list) is for the real bundle only: the synthetic stress data has no artist names to match.
+  const spotify = resolveSpotifyConfig(import.meta.env, window.location, import.meta.env.BASE_URL);
+  const library = new LibraryHost({
+    graph,
+    names,
+    spotify,
+    fetch: (input, init) => window.fetch(input, init),
+    crypto: window.crypto?.subtle ? window.crypto : null,
+    store: browserSessionStorage(),
+    now: () => Date.now(),
+    navigate: (url) => window.location.assign(url),
+  });
+  let libraryWeights: Float32Array | null = null;
+
+  function applyLens(id: string): void {
+    const lens = lenses.get(id);
+    if (!lens) return;
+    state.lens = id;
+    scene.setLens(lens);
+    controls.setLegend(lens, graph);
+  }
+
+  /** A library arrived, was replaced or was cleared: add, update or remove the library lens. */
+  function onLibrary(lib: LoadedLibrary | null): void {
+    // A library with nothing on the map would only dim everything, so it gets no lens.
+    if (lib === null || lib.coverage.matched + lib.coverage.genres === 0) {
+      libraryWeights = null;
+      if (state.lens === LIBRARY_LENS_ID) applyLens(familyLens.id);
+      lenses.remove(LIBRARY_LENS_ID);
+      return;
+    }
+    libraryWeights = lib.weights;
+    state.lens = LIBRARY_LENS_ID;
+    lenses.add(makeLibraryLens(lib.weights, { libraryOnly: state.libraryOnly }));
+    applyLens(LIBRARY_LENS_ID);
+  }
+
+  const account = synthetic ? null : createAccount({ host: library, spotify, onLibrary });
+  const controls = createControlsPanel(graph, lenses, state, {
+    onLens: applyLens,
+    onLibraryOnly: (on) => {
+      state.libraryOnly = on;
+      if (libraryWeights === null) return;
+      lenses.add(makeLibraryLens(libraryWeights, { libraryOnly: on }));
+      if (state.lens === LIBRARY_LENS_ID) applyLens(LIBRARY_LENS_ID);
     },
     onQuality: (q) => scene.setQuality((state.quality = q)),
     onBloom: (on) => scene.setBloom((state.bloom = on)),
@@ -189,7 +235,7 @@ function mount(root: HTMLElement, graph: Graph, params: Params): void {
       scene.setEdgeTypeOn(t, on);
     },
     onAbout: () => about.open(),
-  }, pref);
+  }, pref, account?.el);
 
   const search = new Search(names, {
     describe: (i) => `${graph.nodes.kind[i] === KIND_ARTIST ? 'Artist' : 'Genre'}, ${graph.manifest.families[graph.nodes.family[i] as number]?.name ?? ''}`,
@@ -208,6 +254,7 @@ function mount(root: HTMLElement, graph: Graph, params: Params): void {
   scene.setLens(familyLens);
   scene.setHideIsland(true);
   controls.setLegend(familyLens, graph);
+  if (account) void account.handleCallback(callback);
   hud.status(`${graph.count.toLocaleString('en-GB')} nodes, ${graph.edgeCount.toLocaleString('en-GB')} edges${synthetic ? ', synthetic' : ''}`);
   if (params.debug) hud.enableDebug();
 

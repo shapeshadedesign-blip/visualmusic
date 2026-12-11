@@ -1,7 +1,7 @@
 import type { Graph } from '../data/graph';
 import { EDGE_STYLE, EDGE_TYPE_NAMES } from '../scene/uniforms';
 import { NODE_FLAG_ISLAND } from '../data/types';
-import type { Lens } from '../lenses/lens';
+import type { Lens, LensRegistry } from '../lenses/lens';
 import { h, rgbCss, svgNS } from './dom';
 import { PLATFORMS } from '../listen/platforms';
 import type { PlatformPreference } from '../listen/preference';
@@ -15,10 +15,13 @@ export interface ControlsState {
   mono: boolean;
   showIsland: boolean;
   edgeOn: boolean[];
+  /** "My library only": the library lens draws everything outside the library almost black. */
+  libraryOnly: boolean;
 }
 
 export interface ControlsHandlers {
   onLens(id: string): void;
+  onLibraryOnly(on: boolean): void;
   onQuality(q: Quality): void;
   onBloom(on: boolean): void;
   onMono(on: boolean): void;
@@ -58,12 +61,26 @@ export interface ControlsPanel {
   setListening(available: boolean): void;
 }
 
-export function createControlsPanel(g: Graph, lenses: Lens[], state: ControlsState, hd: ControlsHandlers, pref: PlatformPreference): ControlsPanel {
+/**
+ * `lenses` can grow after login: the Colour by buttons are rebuilt whenever the registry changes.
+ * `account` is the library and login section, placed straight under the lens choice.
+ */
+export function createControlsPanel(g: Graph, lenses: LensRegistry, state: ControlsState, hd: ControlsHandlers, pref: PlatformPreference, account?: HTMLElement): ControlsPanel {
   const legend = h('ul', { class: 'legend' });
   let islands = 0;
   for (let i = 0; i < g.count; i++) if (((g.nodes.flags[i] as number) & NODE_FLAG_ISLAND) !== 0) islands++;
 
-  const lensSec = section('Colour by', segmented('Colour lens', lenses.map((l) => ({ id: l.id, label: l.label })), state.lens, hd.onLens), legend);
+  const libraryOnlyRow = toggle('t-library-only', 'My library only', state.libraryOnly, hd.onLibraryOnly);
+  const lensHost = h('div', { class: 'lens-choice' });
+  const renderLenses = (): void => {
+    const control = segmentedControl('Colour lens', lenses.list().map((l) => ({ id: l.id, label: l.label })), state.lens, hd.onLens);
+    control.el.classList.add('lenses');
+    lensHost.replaceChildren(control.el);
+    libraryOnlyRow.hidden = lenses.get('library') === undefined;
+  };
+  const lensSec = section('Colour by', lensHost, legend, libraryOnlyRow);
+  renderLenses();
+  lenses.onChange(renderLenses);
 
   const platform = segmentedControl('Your platform', PLATFORMS.map((p) => ({ id: p.id, label: p.name })), pref.get() ?? '', (id) => pref.set(id as (typeof PLATFORMS)[number]['id']));
   platform.el.classList.add('grid');
@@ -92,7 +109,7 @@ export function createControlsPanel(g: Graph, lenses: Lens[], state: ControlsSta
   about.addEventListener('click', hd.onAbout);
 
   const collapse = h('button', { type: 'button', class: 'collapse', 'aria-expanded': 'true', 'aria-label': 'Hide controls', text: 'Controls' });
-  const body = h('div', { class: 'panel-body' }, lensSec, platformSec, qualitySec, layers, edgesSec, h('div', { class: 'panel-foot' }, about));
+  const body = h('div', { class: 'panel-body' }, lensSec, account, platformSec, qualitySec, layers, edgesSec, h('div', { class: 'panel-foot' }, about));
   collapse.addEventListener('click', () => {
     const open = collapse.getAttribute('aria-expanded') !== 'true';
     collapse.setAttribute('aria-expanded', String(open));
@@ -109,7 +126,7 @@ export function createControlsPanel(g: Graph, lenses: Lens[], state: ControlsSta
     setLegend(lens, graph) {
       legend.replaceChildren();
       const entries = lens.legend(graph);
-      if (lens.id === 'era') {
+      if (lens.legendStyle === 'ramp') {
         const stops = entries.map((e) => `${rgbCss(e.colour)} ${((e.at ?? 0) * 100).toFixed(1)}%`).join(', ');
         const labelled = entries.filter((_, k) => k === 0 || k === 2 || k === 3 || k === entries.length - 1);
         legend.append(h('li', { class: 'ramp' }, h('span', { class: 'ramp-bar', style: `background: linear-gradient(90deg, ${stops})` }), h('span', { class: 'ramp-labels' }, ...labelled.map((e) => h('span', { text: e.label, style: `left:${((e.at ?? 0) * 100).toFixed(1)}%` })))));

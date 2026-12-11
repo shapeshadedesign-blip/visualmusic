@@ -1,0 +1,108 @@
+{
+  "next": null,
+  "cursors": {
+    "after": "1765459200000",
+    "before": "1765455600000"
+  },
+  "limit": 50,
+  "href": "https://api.spotify.com/v1/me/player/recently-played?limit=50",
+  "items": [
+    {
+      "track": {
+        "album": {
+          "id": "3I6lrT5fyEz0CWbTIB7cjD",
+          "name": "Some album",
+          "type": "album"
+        },
+        "artists": [
+          {
+            "external_urls": {
+              "spotify": "https://open.spotify.com/artist/4Z8W4fKeB5YxbusRsdQVPb"
+            },
+            "href": "https://api.spotify.com/v1/artists/4Z8W4fKeB5YxbusRsdQVPb",
+            "id": "4Z8W4fKeB5YxbusRsdQVPb",
+            "name": "Radiohead",
+            "type": "artist",
+            "uri": "spotify:artist:4Z8W4fKeB5YxbusRsdQVPb"
+          }
+        ],
+        "duration_ms": 240000,
+        "id": "11dFghVXANMlKmJXsNCbNl",
+        "name": "A track",
+        "popularity": 50,
+        "type": "track",
+        "uri": "spotify:track:11dFghVXANMlKmJXsNCbNl"
+      },
+      "played_at": "2026-12-11T09:00:00.000Z",
+      "context": null
+    },
+    {
+      "track": {
+        "album": {
+          "id": "3I6lrT5fyEz0CWbTIB7cjD",
+          "name": "Some album",
+          "type": "album"
+        },
+        "artists": [
+          {
+            "external_urls": {
+              "spotify": "https://open.spotify.com/artist/4Z8W4fKeB5YxbusRsdQVPb"
+            },
+            "href": "https://api.spotify.com/v1/artists/4Z8W4fKeB5YxbusRsdQVPb",
+            "id": "4Z8W4fKeB5YxbusRsdQVPb",
+            "name": "Radiohead",
+            "type": "artist",
+            "uri": "spotify:artist:4Z8W4fKeB5YxbusRsdQVPb"
+          },
+          {
+            "external_urls": {
+              "spotify": "https://open.spotify.com/artist/6UUrUCIZtQeOf8tC0WuzRy"
+            },
+            "href": "https://api.spotify.com/v1/artists/6UUrUCIZtQeOf8tC0WuzRy",
+            "id": "6UUrUCIZtQeOf8tC0WuzRy",
+            "name": "Sigur Rós",
+            "type": "artist",
+            "uri": "spotify:artist:6UUrUCIZtQeOf8tC0WuzRy"
+          }
+        ],
+        "duration_ms": 240000,
+        "id": "11dFghVXANMlKmJXsNCbNl",
+        "name": "A track",
+        "popularity": 50,
+        "type": "track",
+        "uri": "spotify:track:11dFghVXANMlKmJXsNCbNl"
+      },
+      "played_at": "2026-12-11T09:05:00.000Z",
+      "context": null
+    },
+    {
+      "track": {
+        "album": {
+          "id": "3I6lrT5fyEz0CWbTIB7cjD",
+          "name": "Some album",
+          "type": "album"
+        },
+        "artists": [
+          {
+            "external_urls": {
+              "spotify": "https://open.spotify.com/artist/7w29UYBi0qsHi5RTcv3lmA"
+            },
+            "href": "https://api.spotify.com/v1/artists/7w29UYBi0qsHi5RTcv3lmA",
+            "id": "7w29UYBi0qsHi5RTcv3lmA",
+            "name": "Björk",
+            "type": "artist",
+            "uri": "spotify:artist:7w29UYBi0qsHi5RTcv3lmA"
+          }
+        ],
+        "duration_ms": 240000,
+        "id": "11dFghVXANMlKmJXsNCbNl",
+        "name": "A track",
+        "popularity": 50,
+        "type": "track",
+        "uri": "spotify:track:11dFghVXANMlKmJXsNCbNl"
+      },
+      "played_at": "2026-12-11T09:10:00.000Z",
+      "context": null
+    }
+  ]
+}

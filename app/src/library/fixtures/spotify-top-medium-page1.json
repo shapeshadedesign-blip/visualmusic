@@ -1,0 +1,88 @@
+{
+  "href": "https://api.spotify.com/v1/me/top/artists?limit=50&offset=0&time_range=medium_term",
+  "limit": 50,
+  "next": "https://api.spotify.com/v1/me/top/artists?limit=50&offset=50&time_range=medium_term",
+  "offset": 0,
+  "previous": null,
+  "total": 4,
+  "items": [
+    {
+      "external_urls": {
+        "spotify": "https://open.spotify.com/artist/4Z8W4fKeB5YxbusRsdQVPb"
+      },
+      "followers": {
+        "href": null,
+        "total": 1000000
+      },
+      "genres": [
+        "art rock",
+        "alternative rock"
+      ],
+      "href": "https://api.spotify.com/v1/artists/4Z8W4fKeB5YxbusRsdQVPb",
+      "id": "4Z8W4fKeB5YxbusRsdQVPb",
+      "images": [
+        {
+          "height": 640,
+          "url": "https://i.scdn.co/image/ab6761610000e5eb0000000000000000",
+          "width": 640
+        }
+      ],
+      "name": "Radiohead",
+      "popularity": 60,
+      "type": "artist",
+      "uri": "spotify:artist:4Z8W4fKeB5YxbusRsdQVPb"
+    },
+    {
+      "external_urls": {
+        "spotify": "https://open.spotify.com/artist/0Wzh5FlgbWbSPnHsc7XnNU"
+      },
+      "followers": {
+        "href": null,
+        "total": 1000000
+      },
+      "genres": [
+        "art rock",
+        "alternative rock"
+      ],
+      "href": "https://api.spotify.com/v1/artists/0Wzh5FlgbWbSPnHsc7XnNU",
+      "id": "0Wzh5FlgbWbSPnHsc7XnNU",
+      "images": [
+        {
+          "height": 640,
+          "url": "https://i.scdn.co/image/ab6761610000e5eb0000000000000000",
+          "width": 640
+        }
+      ],
+      "name": "Boards of Canada",
+      "popularity": 60,
+      "type": "artist",
+      "uri": "spotify:artist:0Wzh5FlgbWbSPnHsc7XnNU"
+    },
+    {
+      "external_urls": {
+        "spotify": "https://open.spotify.com/artist/not-an-id"
+      },
+      "followers": {
+        "href": null,
+        "total": 1000000
+      },
+      "genres": [
+        "art rock",
+        "alternative rock"
+      ],
+      "href": "https://api.spotify.com/v1/artists/not-an-id",
+      "id": "not-an-id",
+      "images": [
+        {
+          "height": 640,
+          "url": "https://i.scdn.co/image/ab6761610000e5eb0000000000000000",
+          "width": 640
+        }
+      ],
+      "name": "Broken id",
+      "popularity": 60,
+      "type": "artist",
+      "uri": "spotify:artist:not-an-id"
+    }
+  ]
+}
