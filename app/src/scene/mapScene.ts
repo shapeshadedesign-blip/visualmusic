@@ -6,6 +6,7 @@ import { Probe } from '../debug/probe';
 import { fillColours, type Lens } from '../lenses/lens';
 import { Bloom } from './bloom';
 import { NodeTextures } from './dataTextures';
+import { markSelection, selectionEdges } from '../data/selection';
 import { createBaseEdges, SelectionEdges } from './edges';
 import { initialGovernor, pixelRatioFor, postSettings, renderScale, stepGovernor, type GovernorState, type Quality } from './governor';
 import { lodFor } from './lod';
@@ -43,7 +44,8 @@ export interface FrameStats {
 
 export interface SceneEvents {
   onHover(node: number): void;
-  onClick(node: number): void;
+  /** A click on a node (-1 for empty space). `additive` is true for a shift-click, which adds to or removes from the selection. */
+  onClick(node: number, additive: boolean): void;
   onStats?(s: FrameStats): void;
   /** The camera moved or is moving: labels follow it. */
   onView?(): void;
@@ -69,13 +71,13 @@ export class MapScene {
   private bloomStrength = 1;
   private lens: Lens | null = null;
   private colourMix = 1;
-  private selected: number | null = null;
+  private selection: readonly number[] = [];
   private tagged: number[] = [];
   private dimT = 0;
   private hoverX = 0;
   private hoverY = 0;
   private hoverWanted = false;
-  private clickPending: { x: number; y: number } | null = null;
+  private clickPending: { x: number; y: number; additive: boolean } | null = null;
   private lastHover = -1;
   private dragging = false;
   private pickTimer = 0;
@@ -159,8 +161,8 @@ export class MapScene {
         this.hoverWanted = false;
         this.setHover(-1);
       },
-      onClick: (x, y) => {
-        this.clickPending = { x, y };
+      onClick: (x, y, additive) => {
+        this.clickPending = { x, y, additive };
         this.queuePick(0);
       },
     });
@@ -298,25 +300,23 @@ export class MapScene {
 
   /** Highlights a node, its neighbours and its edges, and dims the rest. null clears the selection. */
   setSelection(node: number | null): void {
+    this.setSelectionSet(node === null ? [] : [node]);
+  }
+
+  /**
+   * Highlights a set of nodes with their neighbours and edges, and dims the rest. Nodes linked to two or more
+   * members are drawn stronger than those linked to one. An empty list clears the selection.
+   */
+  setSelectionSet(nodes: readonly number[]): void {
     this.untag();
-    this.selected = node;
-    if (node !== null) {
-      const g = this.graph;
-      const st = this.textures.stateData;
-      for (let k = g.adjStart[node] as number; k < (g.adjStart[node + 1] as number); k++) {
-        const e = g.adjEdges[k] as number;
-        const a = g.edges.pairs[2 * e] as number;
-        const other = a === node ? (g.edges.pairs[2 * e + 1] as number) : a;
-        st[other] = 1;
-        this.tagged.push(other);
-      }
-      st[node] = 2;
-      this.tagged.push(node);
+    this.selection = [...nodes];
+    if (nodes.length > 0) {
+      this.tagged = markSelection(this.graph, nodes, this.textures.stateData);
       this.textures.state.needsUpdate = true;
       this.shared.uHasSel.value = 1;
     }
-    this.selEdges.set(node);
-    if (this.reduced) this.dimT = node === null ? 0 : 1;
+    this.selEdges.set(selectionEdges(this.graph, nodes));
+    if (this.reduced) this.dimT = nodes.length > 0 ? 1 : 0;
     this.invalidate();
   }
 
@@ -391,8 +391,8 @@ export class MapScene {
     return {
       hidden: document.hidden,
       dirty: this.dirty || this.needsSettle,
-      active: moving || this.colourMix < 1 || this.dimT !== (this.selected !== null ? 1 : 0),
-      pulsing: this.selected !== null && !this.reduced,
+      active: moving || this.colourMix < 1 || this.dimT !== (this.selection.length > 0 ? 1 : 0),
+      pulsing: this.selection.length > 0 && !this.reduced,
     };
   }
 
@@ -478,11 +478,11 @@ export class MapScene {
       const e = this.colourMix;
       s.uMix.value = e * e * (3 - 2 * e);
     }
-    const goal = this.selected !== null ? 1 : 0;
+    const goal = this.selection.length > 0 ? 1 : 0;
     if (this.dimT !== goal) {
       const step = dt / SELECT_FADE_SECONDS;
       this.dimT = goal > this.dimT ? Math.min(goal, this.dimT + step) : Math.max(goal, this.dimT - step);
-      if (this.dimT === 0 && this.selected === null) s.uHasSel.value = 0;
+      if (this.dimT === 0 && this.selection.length === 0) s.uHasSel.value = 0;
     }
     s.uDim.value = 1 + (DIM_NODES - 1) * this.dimT;
     s.uDimEdges.value = 1 + (DIM_EDGES - 1) * this.dimT;
@@ -566,7 +566,7 @@ export class MapScene {
       this.clickPending = null;
       this.lastPick = now;
       void this.picker.pick(this.renderer, this.camera, p.x * ratio, p.y * ratio, bw, bh).then((id) => {
-        if (id !== null) this.events.onClick(id);
+        if (id !== null) this.events.onClick(id, p.additive);
       });
     } else if (this.hoverWanted && !this.dragging) {
       if (isActive(now, this.lastMove) || this.rig.animating || now - this.lastPick < PICK_GAP_MS) {

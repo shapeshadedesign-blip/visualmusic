@@ -5,19 +5,20 @@ export interface PointerHandlers {
   /** Pointer moved over the canvas without dragging (css pixels). */
   onHover(x: number, y: number): void;
   onLeave(): void;
-  /** A click that did not drag. */
-  onClick(x: number, y: number): void;
+  /** A click that did not drag. `additive` is true when it was made with Shift held (and no other modifier), to add to a selection. */
+  onClick(x: number, y: number, additive: boolean): void;
 }
 
 const DRAG_THRESHOLD = 4;
 
-/** Drag to pan, wheel or pinch to zoom at the cursor, right-drag or shift-drag to tilt. */
+/** Drag to pan, wheel or pinch to zoom at the cursor, right-drag or shift-drag to tilt. A shift-click that does not drag is an additive click. */
 export function attachPointerControls(el: HTMLElement, rig: CameraRig, handlers: PointerHandlers): () => void {
   const pointers = new Map<number, { x: number; y: number }>();
   let mode: 'none' | 'pan' | 'tilt' | 'pinch' = 'none';
   let downX = 0;
   let downY = 0;
   let moved = false;
+  let additive = false;
   let pinchDist = 0;
   let pinchMid = { x: 0, y: 0 };
   // The canvas fills the window; measuring it on every pointer move would force a layout after each label update.
@@ -39,6 +40,7 @@ export function attachPointerControls(el: HTMLElement, rig: CameraRig, handlers:
       downX = e.clientX;
       downY = e.clientY;
       moved = false;
+      additive = e.button === 0 && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey;
       mode = e.button === 2 || e.shiftKey || e.altKey || e.ctrlKey ? 'tilt' : 'pan';
     } else if (pointers.size === 2) {
       mode = 'pinch';
@@ -79,7 +81,7 @@ export function attachPointerControls(el: HTMLElement, rig: CameraRig, handlers:
     const had = pointers.delete(e.pointerId);
     if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
     if (had && pointers.size === 0) {
-      if (!moved && mode === 'pan' && e.button === 0) handlers.onClick(e.clientX - rect().left, e.clientY - rect().top);
+      if (!moved && e.button === 0 && (mode === 'pan' || (mode === 'tilt' && additive))) handlers.onClick(e.clientX - rect().left, e.clientY - rect().top, additive);
       mode = 'none';
     } else if (pointers.size === 1) {
       mode = 'pan';

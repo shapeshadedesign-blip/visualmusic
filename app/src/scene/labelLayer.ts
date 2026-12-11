@@ -6,7 +6,8 @@ import { firstOverlap, inflate, insideAny, type Rect } from './labelPlacement';
 import type { MapScene } from './mapScene';
 
 export interface LabelContext {
-  selected: () => number | null;
+  /** The selected nodes, in the order they were chosen. */
+  selected: () => readonly number[];
   hovered: () => number;
   cutoffT: () => number;
   hideIsland: () => boolean;
@@ -110,19 +111,28 @@ export class LabelLayer {
       return false;
     };
 
-    if (sel !== null) place(sel, 'is-selected', true);
+    for (const node of sel) place(node, 'is-selected', true);
     if (hov >= 0) place(hov, 'is-hover', true);
 
     const cutoff = this.ctx.cutoffT();
     const hideIsland = this.ctx.hideIsland();
     const usable = (i: number): boolean => (this.g.effT[i] as number) <= cutoff && !(hideIsland && ((this.g.nodes.flags[i] as number) & NODE_FLAG_ISLAND) !== 0);
 
-    if (sel !== null) {
+    if (sel.length > 0) {
+      // Genres linked to several selected nodes come first (they are where the selection overlaps), then the most notable.
+      const members = new Set(sel);
+      const links = new Map<number, number>();
+      for (const node of members) {
+        for (const i of new Set(this.ctx.neighbours(node))) {
+          if (!members.has(i) && this.g.nodes.kind[i] === KIND_GENRE && usable(i)) links.set(i, (links.get(i) ?? 0) + 1);
+        }
+      }
+      const near = [...links.keys()].sort((a, b) => (links.get(b) as number) - (links.get(a) as number) || a - b);
+      const limit = Math.min(40, 14 + 6 * (members.size - 1));
       let n = 0;
-      const near = this.ctx.neighbours(sel).filter((i) => this.g.nodes.kind[i] === KIND_GENRE && usable(i)).sort((a, b) => a - b);
       for (const i of near) {
-        if (n >= 14) break;
-        if (place(i, 'is-near', false)) n++;
+        if (n >= limit) break;
+        if (place(i, (links.get(i) as number) > 1 ? 'is-near is-shared' : 'is-near', false)) n++;
       }
     } else {
       const zoom = this.scene.homeDistance / this.scene.distance;

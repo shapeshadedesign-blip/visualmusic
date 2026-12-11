@@ -771,6 +771,7 @@ body.theme-mono .ramp-bar {
 .tag.right span { left: 14px; }
 .tag.left span { right: 14px; }
 .tag.is-near span { opacity: 0.75; }
+.tag.is-shared span { opacity: 1; color: #fff; }
 .tag.is-hover span,
 .tag.is-selected span {
   opacity: 1;
@@ -917,4 +918,38 @@ body.theme-mono .ramp-bar {
 .paste:focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: 1px;
+}
+
+/* Selection set: one chip per selected node */
+.chips {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  background: none;
+  border: 1px solid var(--line-strong);
+  padding: 2px 6px;
+  cursor: pointer;
+  color: var(--ink);
+}
+.chip:hover,
+.chip:focus-visible {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.chip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chip-x {
+  color: var(--dim);
 }

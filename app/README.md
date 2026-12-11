@@ -20,7 +20,7 @@ Query parameters: `?debug` shows a frame-rate, draw-call, pixel-ratio and render
 ## Controls
 
 - Drag: pan. Wheel or trackpad pinch: zoom towards the cursor. Two-finger pinch on touch screens.
-- Right-drag, or drag with Shift, Alt or Ctrl held: tilt and turn (limited range). Era depth shows through the tilt.
+- Shift-click: add a node to the selection, or take it out if it is already in. The selection panel then shows one chip per node (press a chip to remove it) and how many other nodes are linked to more than one member; those nodes, and the genres labelled for them, are drawn stronger. Albums and the listen dock follow a single selection only. A plain click replaces the selection; clicking empty space, Escape or Clear empties it. At most 20,000 edges are drawn for a selection. Era depth shows through the tilt.
 - Hover: highlight and label. Click: select. Click empty space, press Escape, or use Clear to deselect.
 - `/` focuses the search box. Arrow keys and Enter pick a result; the camera flies to it.
 - Bottom bar: Play runs through time; the slider sets the latest year shown. Later nodes fade out on the GPU.
@@ -80,7 +80,7 @@ frame-ancestors 'none'
 src/
   main.ts, app.ts        bootstrap, loading and failure states, wiring of state to scene and interface
   params.ts              ?debug and ?stress parsing
-  data/                  types, decode (binary to typed arrays), load, graph (adjacency, effective years),
+  data/                  types, decode (binary to typed arrays), load, graph (adjacency, effective years), selection (selection set maths: toggle, shared neighbours, state texture marks, edge list),
                          years (timeline mapping, visibility, histogram), labels (lazy names, search index),
                          stress (synthetic data), rng
   listen/                platforms (ids, links, embeds, fallback order), albumData (decode, lists), fingerprint and loadAlbums
@@ -90,7 +90,8 @@ src/
   library/               your library: types (snapshot, provider), matcher (names to artist nodes, genre rollup), genreAlias, paste,
                          config (Spotify settings from the build and the page), messages (visitor-facing text), host (main chunk, loads
                          runtime on first use), runtime (lazy: login, provider, matching), auth/ (pkce, session with in-memory tokens,
-                         callback), providers/spotify (injected fetch, clock and rate limiter), fixtures (API-shaped JSON)
+                         callback), providers/spotify (injected fetch, clock and rate limiter), fixtures (API-shaped JSON),
+                         playlist/planner (pure: a selection to an ordered list of albums, not yet wired into the interface)
   scene/                 MapScene (renderer, frame scheduling, selection state), nodes, edges, bloom, picking, labelLayer,
                          node data textures, shared uniforms; pure, tested policy: scheduler (when to draw),
                          governor (pixel ratio, render scale, post cost), lod (detail by zoom), labelPlacement (rectangles)

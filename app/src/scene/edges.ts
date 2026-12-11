@@ -1,5 +1,6 @@
 import { AdditiveBlending, BufferAttribute, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, LineSegments, ShaderMaterial, type IUniform } from 'three';
 import type { Graph } from '../data/graph';
+import { SELECTION_EDGE_CAP } from '../data/selection';
 import { EdgeType } from '../data/types';
 import { EDGE_FRAG, EDGE_VERT } from '../shaders/edge';
 import type { Shared } from './uniforms';
@@ -93,16 +94,14 @@ function layer(geom: InstancedBufferGeometry, ids: number[], g: Graph, mat: Shad
   return mesh;
 }
 
-/** Edges touching the selected node, drawn brighter with travelling pulses. Writes into a fixed buffer per selection. */
+/** Edges touching the selection, drawn brighter with travelling pulses. Writes into one fixed buffer, sized for the most edges ever drawn. */
 export class SelectionEdges {
   readonly mesh: LineSegments;
   private readonly data: Float32Array;
   private readonly attr: InstancedBufferAttribute;
 
   constructor(private readonly shared: Shared, private readonly g: Graph) {
-    let cap = 1;
-    for (let i = 0; i < g.count; i++) cap = Math.max(cap, (g.adjStart[i + 1] as number) - (g.adjStart[i] as number));
-    this.data = new Float32Array(cap * 4);
+    this.data = new Float32Array(SELECTION_EDGE_CAP * 4);
     this.attr = new InstancedBufferAttribute(this.data, 4);
     this.attr.setUsage(DynamicDrawUsage);
     const geom = curveTemplate(28);
@@ -114,24 +113,24 @@ export class SelectionEdges {
     this.mesh.visible = false;
   }
 
-  set(node: number | null): void {
+  /** Draws these edges (at most SELECTION_EDGE_CAP; see selectionEdges), or nothing for an empty list. */
+  set(edges: readonly number[]): void {
     const geom = this.mesh.geometry as InstancedBufferGeometry;
-    if (node === null) {
+    const n = Math.min(edges.length, SELECTION_EDGE_CAP);
+    if (n === 0) {
       this.mesh.visible = false;
       return;
     }
-    const a = this.g.adjStart[node] as number;
-    const b = this.g.adjStart[node + 1] as number;
-    for (let k = a; k < b; k++) {
-      const e = this.g.adjEdges[k] as number;
-      const o = 4 * (k - a);
+    for (let k = 0; k < n; k++) {
+      const e = edges[k] as number;
+      const o = 4 * k;
       this.data[o] = this.g.edges.pairs[2 * e] as number;
       this.data[o + 1] = this.g.edges.pairs[2 * e + 1] as number;
       this.data[o + 2] = this.g.edges.type[e] as number;
     }
     this.attr.needsUpdate = true;
-    geom.instanceCount = b - a;
-    this.shared.uSelGain.value = Math.min(1, Math.max(0.04, Math.pow(60 / Math.max(b - a, 1), 0.7)));
-    this.mesh.visible = b > a;
+    geom.instanceCount = n;
+    this.shared.uSelGain.value = Math.min(1, Math.max(0.04, Math.pow(60 / n, 0.7)));
+    this.mesh.visible = true;
   }
 }

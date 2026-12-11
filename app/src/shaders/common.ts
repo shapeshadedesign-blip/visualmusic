@@ -4,7 +4,7 @@ uniform sampler2D uPos;    // x, y, z, size
 uniform sampler2D uMeta;   // effT, kind, yearKind, island
 uniform sampler2D uColA;   // colour before the lens change
 uniform sampler2D uColB;   // colour after the lens change
-uniform sampler2D uState;  // 0 plain, 1 neighbour of selection, 2 selected
+uniform sampler2D uState;  // 0 plain, 1 linked to one selected node, 2 selected, 3 linked to two or more selected nodes
 uniform int uTexW;
 uniform float uCutoffT;
 uniform float uFadeT;

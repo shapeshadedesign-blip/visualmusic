@@ -1,5 +1,6 @@
 import { loadBundle, loadManifest } from './data/load';
 import { buildGraph, neighboursOf, type Graph } from './data/graph';
+import { toggleNode } from './data/selection';
 import { fetchLabels, LabelStore } from './data/labels';
 import { generateStress, syntheticLabels } from './data/stress';
 import type { RawBundle } from './data/types';
@@ -91,7 +92,8 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
   const palette = familyPalette(graph.manifest.families);
   const state: ControlsState = { lens: familyLens.id, quality: 'auto' as Quality, bloom: true, mono: false, showIsland: false, edgeOn: new Array<boolean>(8).fill(true), libraryOnly: false };
   const lenses = new LensRegistry();
-  let selected: number | null = null;
+  /** The selected nodes in the order chosen. One for a plain click; shift-click adds or removes. */
+  let selection: number[] = [];
   let hovered = -1;
 
   const hud = createHud();
@@ -102,13 +104,17 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
       hovered = i;
       labelLayer.invalidate();
     },
-    onClick: (i) => select(i >= 0 ? i : null),
+    onClick: (i, additive) => {
+      if (additive) {
+        if (i >= 0) toggle(i);
+      } else select(i >= 0 ? i : null);
+    },
     onStats: params.debug ? (s) => hud.debug(s, `${graph.count.toLocaleString('en-GB')} nodes, ${graph.edgeCount.toLocaleString('en-GB')} edges${synthetic ? ' (synthetic)' : ''}\ndistance ${scene.distance.toFixed(0)}  labels ${names.state.status}`) : undefined,
     onView: () => labelLayer.invalidate(),
   });
   const panelRects = trackRects(() => [...stage.querySelectorAll<HTMLElement>('.panel, .brand')]);
   const labelLayer = new LabelLayer(stage, scene, graph, names, {
-    selected: () => selected,
+    selected: () => selection,
     hovered: () => hovered,
     cutoffT: () => scrubber.cutoffT,
     hideIsland: () => !state.showIsland,
@@ -141,12 +147,23 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
   const readout = new Readout(graph, (i) => names.name(i), familyColour, () => select(null), listen.slot);
   left.append(readout.el);
 
-  function select(i: number | null): void {
-    selected = i;
-    scene.setSelection(i);
-    readout.show(i);
-    listen.select(i);
+  function setSelection(next: number[]): void {
+    selection = next;
+    scene.setSelectionSet(next);
+    if (next.length > 1) readout.showSet(next, (node) => toggle(node));
+    else readout.show(next[0] ?? null);
+    // Albums and the listen dock belong to one node, so they follow a single selection only.
+    listen.select(next.length === 1 ? (next[0] as number) : null);
     labelLayer.invalidate();
+  }
+
+  function select(i: number | null): void {
+    setSelection(i === null ? [] : [i]);
+  }
+
+  /** Adds the node to the selection, or takes it out if it is already in. */
+  function toggle(i: number): void {
+    setSelection(toggleNode(selection, i));
   }
 
   /** Selects a node the visitor chose by name or through an album: reveals it past the era cut-off and the unconnected-genre switch, then flies to it. */
@@ -262,7 +279,7 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
     if (e.key === 'Escape') {
       // The about dialog closes itself; Escape closes the listen dock before it clears the selection.
       if (document.querySelector('dialog[open]')) return;
-      if (!listen.closeDock() && selected !== null) select(null);
+      if (!listen.closeDock() && selection.length > 0) select(null);
     } else if (e.key === '/' && document.activeElement?.tagName !== 'INPUT') {
       e.preventDefault();
       search.focus();
@@ -272,5 +289,5 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
   // Names are only needed for labels and search; fetch them once the first frame is up.
   const idle = (window as unknown as { requestIdleCallback?: (fn: () => void) => void }).requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 400));
   idle(() => void names.load());
-  if (params.debug) (window as unknown as { __mv: unknown }).__mv = { scene, graph, select, scrubber, names, labelLayer, profile: installProfiler(scene) };
+  if (params.debug) (window as unknown as { __mv: unknown }).__mv = { scene, graph, select, toggle, scrubber, names, labelLayer, profile: installProfiler(scene) };
 }

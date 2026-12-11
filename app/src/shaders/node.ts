@@ -30,7 +30,8 @@ void main() {
   float scale = 1.0;
   float hot = 1.0;
   if (uHasSel > 0.5) {
-    if (state > 1.5) { scale = 1.9; hot = 1.6; a = fade; }
+    if (state > 2.5) { scale = 1.6; hot = 1.4; a = max(a, fade * (kind < 0.5 ? 0.9 : 0.5 * uSelGain)); }
+    else if (state > 1.5) { scale = 1.9; hot = 1.6; a = fade; }
     else if (state > 0.5) { scale = 1.3; hot = 1.2; a = max(a, fade * (kind < 0.5 ? 0.6 : 0.3 * uSelGain)); }
     else a *= uDim;
   }
@@ -40,7 +41,7 @@ void main() {
   vec4 mv = modelViewMatrix * vec4(layered(p), 1.0);
   float pxPerUnit = uViewport.y * 0.5 * uProjY / -mv.z;
   float r = nodeRadius(kind, p.w, pxPerUnit) * scale;
-  if (uHasSel > 0.5 && state > 0.5) r = max(r, (state > 1.5 ? 4.5 : (kind < 0.5 ? 2.4 : 1.4)) * uPxRatio);
+  if (uHasSel > 0.5 && state > 0.5) r = max(r, (state > 2.5 ? (kind < 0.5 ? 3.2 : 1.9) : state > 1.5 ? 4.5 : (kind < 0.5 ? 2.4 : 1.4)) * uPxRatio);
   // The glow sprite is capped in pixels: a few huge hubs would otherwise overdraw thousands of pixels each.
   float extent = min(r * 2.4, 24.0 * uPxRatio);
   vec4 clip = projectionMatrix * mv;
