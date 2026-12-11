@@ -14,7 +14,7 @@ Requested features:
 
 ## Decisions and assumptions
 
-- First release platforms: Spotify and TIDAL. Apple Music is deferred (needs a paid developer account and a pre-signed token).
+- Platforms: Spotify first. TIDAL was requested for the first release, but its developer terms (read 2026-12-11) bar several things this plan does, so TIDAL is conditional on written approval from TIDAL (see Risk assessment). Apple Music is deferred (needs a paid developer account and a pre-signed token).
 - Login means OAuth to the platform, to read the user's history. Treated as a public login for anyone. See the Spotify access risk below.
 - OAuth history is shallow: Spotify gives top artists (three time ranges) and the last 50 plays, TIDAL gives favourites only. Full history needs an export file or ListenBrainz (out of scope here).
 - General platform stats come from ListenBrainz sitewide data. No platform offers aggregate stats through an official API.
@@ -46,7 +46,15 @@ Requested features:
   - Spotify's terms ban persistent storage and ML use of its content.
   - TIDAL has no top-items or history endpoint.
   - Spotify's CORS preflight was reported broken in July 2026. It works now but may be flaky.
-- Not verified: TIDAL redirect rules and access tiers, which Spotify track-lookup endpoints still work, whether ListenBrainz works from a browser without a `User-Agent` header.
+- TIDAL, verified on developer.tidal.com on 2026-12-11:
+  - Auth is OAuth 2.1 and PKCE is mandatory. The authorization code exchange sends no client secret, and the refresh-token call sends only the refresh token, so a browser-only login works. Access tokens last 24 hours. Endpoints are `https://login.tidal.com/authorize` and `https://auth.tidal.com/v1/oauth2/token`.
+  - Scopes are enabled per app in the dashboard, and each endpoint's required scope is in the API reference. Redirect URIs are set per app in the dashboard.
+  - A developer account can have at most 10 apps, and TIDAL may disable an app whose information is not credible.
+  - Apps start "in development" with quota limits. Moving to Production Mode needs a formal submission that includes a review of the app's source code, and approval is tied to the stated use case. Material changes need approval in advance.
+  - Developer Terms 3.0 (6 May 2024): non-commercial use only; no storing or compiling TIDAL content beyond temporary caching of metadata and cover art; no text or data mining, which expressly names users' playlists, listening history and activity; no use of TIDAL content with AI or machine intelligence.
+  - Developer Guidelines 3.0 prohibit, unless TIDAL gives written approval: integrating TIDAL content with another service, enabling transfer of data to another service, analysing TIDAL content or the service "for any purpose, including development of listenership segments or metrics", and apps that scrape or store end user data. Apps must show TIDAL branding with a link back and give equal prominence to all content.
+  - If the app processes TIDAL user data it must publish a privacy notice, request only strictly necessary scopes, let users disconnect, and delete that user's data on disconnect. Playback is only allowed through TIDAL's SDK Player.
+- Not verified: TIDAL redirect URI rules and any user cap, which Spotify track-lookup endpoints still work, whether ListenBrainz works from a browser without a `User-Agent` header.
 - Pattern reference: `app/src/listen/itunes.ts` (injected `fetch`, timeout, rate limit, cache).
 
 ## Approaches considered
@@ -78,7 +86,8 @@ Challenge notes: the matcher, planner and providers are pure and loaded lazily. 
 
 ## Prerequisites
 
-1. Register Spotify and TIDAL developer apps with redirect `http://127.0.0.1:5173/`. Apply now for Spotify business or extended access and for a TIDAL access tier.
+1. Register Spotify and TIDAL developer apps with redirect `http://127.0.0.1:5173/`. Apply now for Spotify Business access (Developer Dashboard, "Apply for Business access") and, only if TIDAL stays in scope, ask TIDAL for written approval of the restricted uses listed in the Risk assessment before applying for Production Mode. Spotify's access-tiers page says Business needs a registered business, business verification and approval, and the app stays on Personal while the review runs. The owner of a Personal app needs Spotify Premium, and extra users are added in User Management.
+   Spotify documents the endpoints and limits per tier, so use the reference for the tier your app shows in the dashboard (Personal at first) when running the spike in step 2.
 2. Run an API spike with a real account to confirm: Spotify artist `genres`, `/me/top/artists`, album tracks, artist top-tracks and search; TIDAL favourites, playlist create and ISRC lookup; ListenBrainz sitewide stats from a browser. Record the results in `PLAN.md`.
 3. Decide the HTTPS host. Spotify requires an HTTPS redirect in production and the repo does not say where the site is hosted.
 
@@ -91,13 +100,13 @@ Increment 1: your world of genres
 3. Dynamic lens registry, `makeLibraryLens`, legend and a "my library only" dimming toggle.
 4. PKCE auth, in-memory session and `?code=` callback at boot, plus the Spotify provider (top artists in three ranges, recently played).
 5. Account panel and wiring in `app.ts`, with a coverage readout ("312 of 450 artists on the map") and a paste-list fallback.
-6. TIDAL provider (favourite artists).
+6. TIDAL provider (favourite artists). Conditional: build it only once TIDAL has given written approval for the restricted uses in the Risk assessment. Otherwise skip it and keep the provider interface Spotify-only for now.
 
 Increment 2: playlists
 
 7. Multi-select: a `Set`, shift-click, a new selection-state value in the shader, set-aware edge highlight, and genre chips.
 8. Playlist planner: selected genres, then descendants, then artists ranked by notability; influence edges first, then shared genres. Artists map to albums and tracks through the bundle's album ids, with a familiar-versus-new mix.
-9. Playlist builder panel with Spotify and TIDAL create-playlist. Show a confirmation first (name, public or private, track count) and batch at 100 (Spotify) or 50 (TIDAL) tracks.
+9. Playlist builder panel with Spotify create-playlist (TIDAL only if approved, see step 6). Show a confirmation first (name, public or private, track count) and batch at 100 (Spotify) or 50 (TIDAL) tracks.
 
 Increment 3: stats
 
@@ -137,7 +146,8 @@ None.
 ## Risk assessment
 
 - High:
-  - Public login: Spotify's free tier allows only the owner plus 5 users, and public access needs business approval, which may be refused. Mitigation: ship under the free tier first, and let the paste list or export file serve everyone else.
+  - Public login: Spotify's Personal tier is for personal, non-commercial projects and allows only the owner plus 5 users added in User Management. Serving all Spotify users needs the Business tier (registered business, verification and approval), which may be refused. Endpoint availability and rate limits also differ by tier, so features verified on Personal may not match Business. Mitigation: ship under the free tier first, and let the paste list or export file serve everyone else.
+  - TIDAL terms: as written, TIDAL's guidelines prohibit analysing TIDAL content or building listenership metrics, integrating TIDAL content with another service, transferring data to another service, and storing end user data, unless TIDAL approves in writing. A stats panel, a combined Spotify and TIDAL map and playlist building from TIDAL data all fall near those lines. TIDAL also reviews source code before Production Mode and requires a privacy notice, TIDAL branding and a disconnect option. Mitigation: treat TIDAL as optional, keep it out of the stats panel, never merge it with Spotify data, and ask TIDAL for written approval before building step 6.
   - Track lookup: artist top-tracks, album tracks and search by ISRC are unverified. The spike must settle this before step 8.
   - Spotify terms: new terms from 7 Jan 2027 may restrict "derived metrics". Keep Spotify data in memory only, never store or train on it, and take legal advice before launch.
   - Expectation gap: OAuth "history" means top items and the last 50 plays, and TIDAL gives only favourites.
