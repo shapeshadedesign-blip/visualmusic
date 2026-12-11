@@ -19,7 +19,8 @@ Query parameters: `?debug` shows a frame-rate, draw-call, pixel-ratio and render
 
 ## Controls
 
-- Drag: pan. Wheel or trackpad pinch: zoom towards the cursor. Two-finger pinch on touch screens.
+- The map is a globe by default (View in the controls: Globe or Flat). Drag turns the globe, grabbing it so the point under the pointer stays under it, from any side and without a limit. Wheel or trackpad pinch zooms towards the cursor. Shift-drag or right-drag tilts (towards the horizon) and spins about the point in the middle. Two-finger pinch on touch screens. Flat is the earlier map: drag pans, and tilt and spin are limited.
+- The globe wraps the flat layout round a sphere (equal-area, centred on the middle of the cloud, so the density of the flat map carries over), with the era as height above the surface: later eras stand higher. The unconnected genres sit in a cap on the far side, and the Unconnected genres switch turns the globe to them. Nodes, labels and edges behind the globe are hidden; edges are great-circle arcs that rise above the surface in proportion to their length. Searching for an artist flies to it, tilted, and floats its albums round it as covers on a ring (the Covers on the map button turns them off).
 - Shift-click: add a node to the selection, or take it out if it is already in. The selection panel then shows one chip per node (press a chip to remove it) and how many other nodes are linked to more than one member; those nodes, and the genres labelled for them, are drawn stronger. Albums and the listen dock follow a single selection only. A plain click replaces the selection; clicking empty space, Escape or Clear empties it. At most 50 nodes can be selected (Selection is full says so), and at most 20,000 edges are drawn for a selection (the panel says when some are left out). Without a shift key: press Add to selection in the panel and then click or tap nodes, or press Shift+Enter on a search result (Enter alone replaces the selection). Removing a chip with the keyboard moves focus to the chip now in its place; the panel announces only a short line such as "2 selected". Era depth shows through the tilt.
 - Hover: highlight and label. Click: select. Click empty space, press Escape, or use Clear to deselect.
 - `/` focuses the search box. Arrow keys and Enter pick a result; the camera flies to it.
@@ -105,12 +106,12 @@ src/
                          runtime on first use), runtime (lazy: login, provider, matching), auth/ (pkce, session with in-memory tokens,
                          callback), providers/spotify (injected fetch, clock and rate limiter), fixtures (API-shaped JSON),
                          playlist/ (planner: a selection to an ordered list of albums; publish: tracks of albums, create playlist, add items in batches of 100; text, name and resume helpers)
-  scene/                 MapScene (renderer, frame scheduling, selection state), nodes, edges, bloom, picking, labelLayer,
+  scene/                 MapScene (renderer, frame scheduling, selection state), nodes, edges, bloom, picking, labelLayer, globe (the sphere layout and horizon test), globeBody (the dark ball),
                          node data textures, shared uniforms; pure, tested policy: scheduler (when to draw),
                          governor (pixel ratio, render scale, post cost), lod (detail by zoom), labelPlacement (rectangles)
   debug/                 probe (stage and GPU timers) and profile (scripted runs), used with ?debug
-  shaders/               GLSL as strings: common, node and pick, edge, post (bloom, tone curve)
-  controls/              cameraRig (pan, zoom at cursor, tilt, fly-to), pointer (mouse, wheel, touch)
+  shaders/               GLSL as strings: common (with the horizon test for the globe), node and pick, edge (with the globe arc), post (bloom, tone curve)
+  controls/              globeRig (turn, zoom at cursor, tilt, spin, fly-to over a globe), cameraRig (the same over the flat map), viewRig (what pointer needs from either), pointer (mouse, wheel, touch)
   ui/                    controlsPanel, account (login, coverage readout, paste list), playlistBuilder, readout, scrubber, search, about, hud, segmented, dom helpers
   testing/               fixture manifest for tests
   styles.css             instrument-panel styling

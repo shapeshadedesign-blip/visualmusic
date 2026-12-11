@@ -40,6 +40,12 @@ export interface Shared {
   uGenreShare: IUniform<number>;
   uArtistShare: IUniform<number>;
   uMinEdgePx: IUniform<number>;
+  /** 1 when the nodes are laid on a globe, 0 for the flat map. */
+  uGlobe: IUniform<number>;
+  /** Radius of the globe's dark body, for hiding what is behind it. */
+  uBodyR: IUniform<number>;
+  /** How high edges arch over the globe, as a share of their length. */
+  uArch: IUniform<number>;
   /** Css pixels per map unit at the camera target; edge length on screen is a map length times this. */
   uPxPerUnit: IUniform<number>;
 }
@@ -56,7 +62,8 @@ export function createShared(): Shared {
     uPxRatio: { value: 1 },
     uViewport: { value: new Vector2(1, 1) },
     uProjY: { value: 1 },
-    uZScale: { value: Z_SCALE },
+    // Positions in the node texture already carry the era height, so nothing is stretched in the shader.
+    uZScale: { value: 1 },
     uPxToNdc: { value: new Vector2(1, 1) },
     uHover: { value: -1 },
     uHasSel: { value: 0 },
@@ -78,6 +85,9 @@ export function createShared(): Shared {
     uGenreShare: { value: 1 },
     uArtistShare: { value: 1 },
     uMinEdgePx: { value: 2 },
+    uGlobe: { value: 0 },
+    uBodyR: { value: 1 },
+    uArch: { value: 0.14 },
     uPxPerUnit: { value: 1 },
   };
 }

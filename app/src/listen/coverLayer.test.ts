@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COVER_SIZE, placeCovers, type Point } from './coverLayer';
+import { COVER_SIZE, placeCovers, ringCovers, type Point } from './coverLayer';
 
 const at = (x: number, y: number, visible = true): Point => ({ x, y, visible });
 const overlap = (a: { x: number; y: number }, b: { x: number; y: number }): boolean => Math.abs(a.x - b.x) < COVER_SIZE && Math.abs(a.y - b.y) < COVER_SIZE;
@@ -41,5 +41,45 @@ describe('placeCovers', () => {
   it('is the same for the same input', () => {
     const pts = [at(10, 10), at(12, 12), at(500, 400)];
     expect(placeCovers(pts, 800, 600)).toEqual(placeCovers(pts, 800, 600));
+  });
+});
+
+describe('ringCovers', () => {
+  const centre = (p: { x: number; y: number }): { x: number; y: number } => ({ x: p.x + COVER_SIZE / 2, y: p.y + COVER_SIZE / 2 });
+
+  it('puts the first cover straight above the node', () => {
+    const [first] = ringCovers(400, 300, 6, 800, 600);
+    const c = centre(first as { x: number; y: number });
+    expect(c.x).toBeCloseTo(400, 6);
+    expect(c.y).toBeLessThan(300 - 60);
+  });
+
+  it('spreads the covers evenly round the node, all at one distance', () => {
+    const spots = ringCovers(400, 300, 5, 800, 600).map(centre);
+    const dists = spots.map((p) => Math.hypot(p.x - 400, p.y - 300));
+    for (const d of dists) expect(d).toBeCloseTo(dists[0] as number, 6);
+    expect(dists[0]).toBeGreaterThanOrEqual(66);
+  });
+
+  it('never lets two covers touch, however many', () => {
+    for (const n of [1, 2, 3, 6, 12]) {
+      const spots = ringCovers(400, 300, n, 2000, 2000);
+      for (let i = 0; i < spots.length; i++) for (let j = i + 1; j < spots.length; j++) {
+        const a = spots[i] as { x: number; y: number };
+        const b = spots[j] as { x: number; y: number };
+        expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(COVER_SIZE);
+      }
+    }
+  });
+
+  it('keeps covers inside the stage when the node is at its edge', () => {
+    for (const p of ringCovers(2, 2, 6, 800, 600)) {
+      expect(p.x).toBeGreaterThanOrEqual(0);
+      expect(p.y).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('gives nothing for no covers', () => {
+    expect(ringCovers(10, 10, 0, 800, 600)).toEqual([]);
   });
 });

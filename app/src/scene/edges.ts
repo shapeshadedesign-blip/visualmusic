@@ -11,7 +11,7 @@ const REFERENCE_EDGES = 25000;
 const KEYS: (keyof Shared)[] = [
   'uPos', 'uMeta', 'uColA', 'uColB', 'uTexW', 'uCutoffT', 'uFadeT', 'uMix', 'uHideIsland', 'uPxRatio', 'uViewport', 'uZScale',
   'uTypeStyle', 'uTypeOn', 'uArtistInf', 'uEdgeGain', 'uEdgeDensity', 'uSelGain', 'uDimEdges', 'uHasSel', 'uMono', 'uTime', 'uPulse',
-  'uNodeCount', 'uGenreCount', 'uGenreShare', 'uArtistShare', 'uPxPerUnit', 'uMinEdgePx',
+  'uNodeCount', 'uGenreCount', 'uGenreShare', 'uArtistShare', 'uPxPerUnit', 'uMinEdgePx', 'uGlobe', 'uBodyR', 'uArch',
 ];
 
 /** Map length (units) below which a curve is nearly straight, so a few segments draw it as well as many. */

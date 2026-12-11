@@ -92,7 +92,7 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
 
   const names = new LabelStore(() => (synthetic ? Promise.resolve(syntheticLabels(graph.nodes, graph.manifest)) : fetchLabels(BASE)));
   const palette = familyPalette(graph.manifest.families);
-  const state: ControlsState = { lens: familyLens.id, quality: 'auto' as Quality, bloom: true, mono: false, showIsland: false, edgeOn: new Array<boolean>(8).fill(true), libraryOnly: false };
+  const state: ControlsState = { lens: familyLens.id, quality: 'auto' as Quality, bloom: true, mono: false, showIsland: false, edgeOn: new Array<boolean>(8).fill(true), libraryOnly: false, view: 'globe' };
   const lenses = new LensRegistry();
   /** The selected nodes in the order chosen. One for a plain click; shift-click adds or removes. */
   let selection: number[] = [];
@@ -224,7 +224,9 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
     if ((graph.effT[i] as number) > scrubber.cutoffT) scrubber.setT(1);
     if (additive) add(i);
     else select(i);
-    scene.flyToNode(i, graph.nodes.kind[i] === KIND_GENRE ? undefined : scene.homeDistance * 0.12);
+    // A band: straight to its spot, tilted so its albums float round it. A genre: a closer look at where it sits.
+    const genre = graph.nodes.kind[i] === KIND_GENRE;
+    scene.flyToNode(i, genre ? undefined : scene.homeDistance * 0.12, genre ? undefined : 0.5);
   }
 
   const scrubber = new Scrubber(graph, {
@@ -298,6 +300,11 @@ function mount(root: HTMLElement, graph: Graph, params: Params, callback: BootCa
       if (libraryWeights === null) return;
       lenses.add(makeLibraryLens(libraryWeights, { libraryOnly: on }));
       if (state.lens === LIBRARY_LENS_ID) applyLens(LIBRARY_LENS_ID);
+    },
+    onView: (view) => {
+      state.view = view;
+      scene.setViewMode(view);
+      labelLayer.invalidate();
     },
     onQuality: (q) => scene.setQuality((state.quality = q)),
     onBloom: (on) => scene.setBloom((state.bloom = on)),

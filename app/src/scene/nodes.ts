@@ -17,7 +17,7 @@ function pick(shared: Shared, keys: (keyof Shared)[]): Record<string, IUniform> 
   return out;
 }
 
-const DATA_KEYS: (keyof Shared)[] = ['uPos', 'uMeta', 'uColA', 'uColB', 'uState', 'uTexW', 'uCutoffT', 'uFadeT', 'uMix', 'uHideIsland', 'uProjY', 'uZScale', 'uNodeCount', 'uGenreCount', 'uGenreShare', 'uArtistShare'];
+const DATA_KEYS: (keyof Shared)[] = ['uPos', 'uMeta', 'uColA', 'uColB', 'uState', 'uTexW', 'uCutoffT', 'uFadeT', 'uMix', 'uHideIsland', 'uProjY', 'uZScale', 'uNodeCount', 'uGenreCount', 'uGenreShare', 'uArtistShare', 'uGlobe', 'uBodyR'];
 /** Screen scale uniforms: shared with the edges, and replaced by the picker's own for the id pass. */
 const SCREEN_KEYS: (keyof Shared)[] = ['uPxRatio', 'uViewport', 'uPxToNdc'];
 

@@ -1,11 +1,15 @@
-import { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import { PerspectiveCamera, Scene, Vector3, WebGLRenderer, type Mesh } from 'three';
 import { CameraRig } from '../controls/cameraRig';
+import { GlobeRig } from '../controls/globeRig';
+import type { ViewRig } from '../controls/viewRig';
 import { attachPointerControls } from '../controls/pointer';
 import type { Graph } from '../data/graph';
 import { Probe } from '../debug/probe';
 import { fillColours, type Lens } from '../lenses/lens';
 import { Bloom } from './bloom';
 import { NodeTextures } from './dataTextures';
+import { createGlobeBody } from './globeBody';
+import { facing, flatPositions, layoutGlobe, type GlobeLayout } from './globe';
 import { markSelection, selectionEdges } from '../data/selection';
 import { createBaseEdges, SelectionEdges } from './edges';
 import { initialGovernor, pixelRatioFor, postSettings, renderScale, stepGovernor, type GovernorState, type Quality } from './governor';
@@ -19,6 +23,10 @@ const GROUND = 0x05060a;
 const FOV = 32;
 /** Leaves room around the framed cloud for the side panels. */
 const FIT_MARGIN = 1.5;
+/** The globe fills about this share of the view's height less than the full height. */
+const GLOBE_FIT_MARGIN = 1.6;
+const FRONT = new Vector3(0, 0, 1);
+const NORTH = new Vector3(0, 1, 0);
 /** Node count of the real bundle; larger graphs get proportionally dimmer nodes. */
 const REFERENCE_NODES = 35000;
 const COLOUR_FADE_SECONDS = 0.7;
@@ -28,6 +36,9 @@ const DIM_EDGES = 0.18;
 /** Hover picks are spaced at least this far apart, and wait for the camera to be still. */
 const PICK_GAP_MS = 40;
 const PICK_RETRY_MS = 60;
+
+/** How the map is laid out: wrapped round a globe, or flat. */
+export type ViewMode = 'globe' | 'flat';
 
 export interface FrameStats {
   /** Frames drawn per second over the last interval; 0 when the scene was idle. */
@@ -58,7 +69,6 @@ export interface SceneEvents {
  */
 export class MapScene {
   readonly shared: Shared = createShared();
-  readonly rig: CameraRig;
   readonly camera = new PerspectiveCamera(FOV, 1, 10, 30000);
   readonly textures: NodeTextures;
   readonly probe: Probe;
@@ -66,6 +76,13 @@ export class MapScene {
   private readonly scene = new Scene();
   private readonly picker: Picker;
   private readonly selEdges: SelectionEdges;
+  private readonly flatRig: CameraRig;
+  private readonly globeRig: GlobeRig;
+  private current: ViewRig;
+  private mode: ViewMode = 'globe';
+  private readonly layout: GlobeLayout;
+  private readonly flatPos: Float32Array;
+  private readonly body: Mesh;
   private bloom: Bloom | null = null;
   private bloomOn = true;
   private bloomStrength = 1;
@@ -102,6 +119,7 @@ export class MapScene {
   private fitDistance = 3000;
   private reduced = false;
   private readonly tmpV = new Vector3();
+  private readonly tmpDir = new Vector3();
   private readonly stopPointer: () => void;
   private readonly onVisibility = (): void => {
     if (document.hidden) {
@@ -143,14 +161,23 @@ export class MapScene {
     const pickMesh = createPickMesh(s, pickUniforms, graph.count);
     this.picker = new Picker(pickMesh, pickUniforms);
     this.selEdges = new SelectionEdges(s, graph);
-    this.scene.add(...createBaseEdges(s, graph), nodes, this.selEdges.mesh);
+    this.layout = layoutGlobe(graph);
+    this.flatPos = flatPositions(graph, Z_SCALE);
+    this.body = createGlobeBody(this.layout.bodyRadius, s.uMono);
+    s.uBodyR.value = this.layout.bodyRadius;
+    this.scene.add(this.body, ...createBaseEdges(s, graph), nodes, this.selEdges.mesh);
 
-    this.rig = new CameraRig(this.camera, { minDistance: 90, maxDistance: 9000, maxTilt: 1.05, maxYaw: 0.9 });
-    this.fitHome();
-    this.rig.onChange = () => {
+    this.flatRig = new CameraRig(this.camera, { minDistance: 90, maxDistance: 9000, maxTilt: 1.05, maxYaw: 0.9 });
+    this.globeRig = new GlobeRig(this.camera, this.layout.radius, { minDistance: 90, maxDistance: 4000, maxTilt: 1.35 }, 2000);
+    this.current = this.globeRig;
+    const changed = (): void => {
       this.invalidate(true);
       this.events.onView?.();
     };
+    this.applyMode('globe');
+    // Set after the first framing, which must not reach the labels before they exist.
+    this.flatRig.onChange = changed;
+    this.globeRig.onChange = changed;
     this.stopPointer = attachPointerControls(this.renderer.domElement, this.rig, {
       onHover: (x, y) => {
         this.hoverX = x;
@@ -209,30 +236,87 @@ export class MapScene {
     return this.quality;
   }
 
-  /** Frames the genre cloud, or everything when the unconnected genres are shown. */
-  fitHome(includeIsland = false): void {
-    const b = includeIsland ? this.graph.all : this.graph.cloud;
-    const w = b.maxX - b.minX;
-    const h = b.maxY - b.minY;
-    const aspect = Math.max(this.camera.aspect, 0.3);
-    const t = Math.tan((FOV * Math.PI) / 360);
-    this.fitDistance = Math.max(h / 2 / t, w / 2 / (t * aspect)) * FIT_MARGIN;
-    this.rig.setView((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, this.fitDistance);
+  get rig(): ViewRig {
+    return this.current;
   }
 
-  /** Flies the camera to frame the genre cloud, or everything including the island of unconnected genres. */
-  flyHome(includeIsland: boolean): void {
-    const b = includeIsland ? this.graph.all : this.graph.cloud;
-    const w = b.maxX - b.minX;
-    const h = b.maxY - b.minY;
+  get viewMode(): ViewMode {
+    return this.mode;
+  }
+
+  /** Switches between the globe and the flat map: the node positions, the edge curves and the camera all follow. */
+  setViewMode(mode: ViewMode): void {
+    if (mode === this.mode) return;
+    this.applyMode(mode);
+  }
+
+  private applyMode(mode: ViewMode): void {
+    this.mode = mode;
+    const src = mode === 'globe' ? this.layout.positions : this.flatPos;
+    const data = this.textures.pos.image.data as Float32Array;
+    for (let i = 0; i < this.graph.count; i++) {
+      data[4 * i] = src[3 * i] as number;
+      data[4 * i + 1] = src[3 * i + 1] as number;
+      data[4 * i + 2] = src[3 * i + 2] as number;
+    }
+    this.textures.pos.needsUpdate = true;
+    this.shared.uGlobe.value = mode === 'globe' ? 1 : 0;
+    this.body.visible = mode === 'globe';
+    this.current = mode === 'globe' ? this.globeRig : this.flatRig;
+    this.fitHome(this.shared.uHideIsland.value < 0.5);
+    this.invalidate(true);
+  }
+
+  /** The unit direction of a node on the globe. */
+  private direction(i: number, out: Vector3): Vector3 {
+    const p = this.layout.positions;
+    return out.set(p[3 * i] as number, p[3 * i + 1] as number, p[3 * i + 2] as number).normalize();
+  }
+
+  /** Camera distance from the look-at point at which the whole globe, or the whole flat cloud, just fits. */
+  private framingDistance(includeIsland: boolean): number {
+    const aspect = Math.max(this.camera.aspect, 0.3);
     const t = Math.tan((FOV * Math.PI) / 360);
-    const d = Math.max(h / 2 / t, w / 2 / (t * Math.max(this.camera.aspect, 0.3))) * FIT_MARGIN;
-    this.rig.flyTo((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, d);
+    if (this.mode === 'globe') {
+      const half = Math.atan(t * Math.min(1, aspect));
+      return this.layout.outerRadius / Math.sin(half / GLOBE_FIT_MARGIN) - this.layout.radius;
+    }
+    const b = includeIsland ? this.graph.all : this.graph.cloud;
+    return Math.max((b.maxY - b.minY) / 2 / t, (b.maxX - b.minX) / 2 / (t * aspect)) * FIT_MARGIN;
+  }
+
+  /** Frames the genre cloud, or everything when the unconnected genres are shown. */
+  fitHome(includeIsland = false): void {
+    this.fitDistance = this.framingDistance(includeIsland);
+    if (this.mode === 'globe') {
+      this.globeRig.limits.maxDistance = this.fitDistance * 1.7;
+      this.globeRig.setView(FRONT, this.fitDistance, 0.22, NORTH);
+      return;
+    }
+    const b = includeIsland ? this.graph.all : this.graph.cloud;
+    this.flatRig.setView((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, this.fitDistance);
+  }
+
+  /**
+   * Flies the camera to frame the genre cloud. With the unconnected genres shown the flat map frames everything;
+   * the globe turns to the far side, where those genres sit.
+   */
+  flyHome(includeIsland: boolean): void {
+    if (this.mode === 'globe') {
+      const far = includeIsland ? this.layout.islandDir : null;
+      if (far) this.globeRig.flyTo(this.tmpDir.set(far[0], far[1], far[2]), this.fitDistance * 0.7, 0.3);
+      else this.globeRig.flyTo(FRONT, this.fitDistance, 0.22);
+      return;
+    }
+    const b = includeIsland ? this.graph.all : this.graph.cloud;
+    const d = this.framingDistance(includeIsland);
+    this.flatRig.flyTo((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, d);
   }
 
   setReducedMotion(on: boolean): void {
     this.reduced = on;
-    this.rig.reducedMotion = on;
+    this.flatRig.reducedMotion = on;
+    this.globeRig.reducedMotion = on;
     this.shared.uPulse.value = on ? 0 : 1;
     this.invalidate();
   }
@@ -338,18 +422,30 @@ export class MapScene {
     this.invalidate();
   }
 
-  /** Screen position in css pixels of a node, and whether it lies in front of the camera. */
+  /** Screen position in css pixels of a node, and whether it can be seen: in front of the camera and, on the globe, not behind it. */
   project(i: number, out: { x: number; y: number }): boolean {
-    const v = this.tmpV.set(this.graph.nodes.x[i] as number, this.graph.nodes.y[i] as number, (this.graph.nodes.z[i] as number) * Z_SCALE);
+    const d = this.textures.pos.image.data as Float32Array;
+    const v = this.tmpV.set(d[4 * i] as number, d[4 * i + 1] as number, d[4 * i + 2] as number);
+    let seen = true;
+    if (this.mode === 'globe') {
+      const c = this.camera.position;
+      seen = facing(v.x, v.y, v.z, c.x, c.y, c.z, this.layout.bodyRadius) > 0.5;
+    }
     v.project(this.camera);
     out.x = (v.x * 0.5 + 0.5) * this.cssW;
     out.y = (-v.y * 0.5 + 0.5) * this.cssH;
-    return v.z < 1 && v.z > -1;
+    return seen && v.z < 1 && v.z > -1;
   }
 
-  flyToNode(i: number, distance?: number): void {
+  /** Flies to a node, from `distance` (default: close in), and, on the globe, tilted by `tilt` so its surroundings stand out. */
+  flyToNode(i: number, distance?: number, tilt?: number): void {
+    if (!(i >= 0 && i < this.graph.count)) return;
     const d = distance ?? Math.min(this.rig.distance, this.fitDistance * 0.2);
-    this.rig.flyTo(this.graph.nodes.x[i] as number, this.graph.nodes.y[i] as number, d);
+    if (this.mode === 'globe') {
+      this.globeRig.flyTo(this.direction(i, this.tmpDir), d, tilt);
+      return;
+    }
+    this.flatRig.flyTo(this.graph.nodes.x[i] as number, this.graph.nodes.y[i] as number, d);
   }
 
   resize(): void {

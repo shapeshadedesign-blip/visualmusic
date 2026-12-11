@@ -11,6 +11,8 @@ export interface CoverItem {
   artistName: string | null;
   /** Family colour of the artist, for the frame. */
   colour: string | null;
+  /** Set when the covers float round the node in a ring (an artist's albums) instead of being spread over the map. */
+  ring?: { index: number; count: number };
 }
 
 export interface Point {
@@ -59,6 +61,25 @@ export function placeCovers(points: readonly Point[], width: number, height: num
   });
 }
 
+/** Smallest distance from the node to the middle of a cover in a ring, in css pixels. */
+const RING_MIN_RADIUS = 66;
+
+/**
+ * Top-left corners for `count` covers floating in a ring round a node at (cx, cy), the first straight above it,
+ * spaced evenly and kept inside the stage. The ring grows with the count so covers never touch. Pure.
+ */
+export function ringCovers(cx: number, cy: number, count: number, width: number, height: number, size = COVER_SIZE): { x: number; y: number }[] {
+  const radius = Math.max(RING_MIN_RADIUS, (count * (size + GAP)) / (2 * Math.PI));
+  const out: { x: number; y: number }[] = [];
+  for (let k = 0; k < count; k++) {
+    const a = -Math.PI / 2 + (2 * Math.PI * k) / Math.max(count, 1);
+    const x = cx + Math.cos(a) * radius - size / 2;
+    const y = cy + Math.sin(a) * radius - size / 2;
+    out.push({ x: Math.min(Math.max(x, 0), Math.max(0, width - size)), y: Math.min(Math.max(y, 0), Math.max(0, height - size)) });
+  }
+  return out;
+}
+
 /**
  * Album covers on the map, for the selected genre: each sits where its artist sits, framed in the artist's family
  * colour. Small buttons in a layer that lets every other pointer event through to the map. A cover is requested
@@ -68,6 +89,8 @@ export function placeCovers(points: readonly Point[], width: number, height: num
 export class CoverLayer {
   readonly el: HTMLDivElement;
   private buttons: HTMLButtonElement[] = [];
+  private tethers: SVGLineElement[] = [];
+  private readonly lines: SVGSVGElement;
   private items: CoverItem[] = [];
   private timer = 0;
   private last = -1e9;
@@ -79,6 +102,9 @@ export class CoverLayer {
     private readonly onOpen: (album: number, owner: number | null) => void,
   ) {
     this.el = h('div', { class: 'covers' });
+    this.lines = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    this.lines.setAttribute('class', 'cover-tethers');
+    this.lines.setAttribute('aria-hidden', 'true');
     // Under the interface panels, which come later in the page.
     const ui = parent.querySelector(':scope > .ui');
     parent.insertBefore(this.el, ui);
@@ -87,13 +113,22 @@ export class CoverLayer {
   set(items: readonly CoverItem[]): void {
     this.items = [...items];
     this.buttons = this.items.map((item, i) => this.button(item, i));
-    this.el.replaceChildren(...this.buttons);
+    this.tethers = this.items.map((item) => {
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('visibility', 'hidden');
+      if (item.ring === undefined) line.setAttribute('display', 'none');
+      return line;
+    });
+    this.lines.replaceChildren(...this.tethers);
+    this.el.replaceChildren(this.lines, ...this.buttons);
     this.layout();
   }
 
   clear(): void {
     this.items = [];
     this.buttons = [];
+    this.tethers = [];
+    this.lines.replaceChildren();
     this.el.replaceChildren();
   }
 
@@ -112,8 +147,13 @@ export class CoverLayer {
     const b = h('button', { type: 'button', class: 'cover', title: `${item.title}${by}`, 'aria-label': `Open ${item.title}${by}`, hidden: true });
     if (item.colour !== null) b.style.setProperty('--frame', item.colour);
     // The title shows only when there is no picture, as a fallback.
-    const fallback = h('span', { class: 'cover-title', text: item.title });
-    b.append(fallback);
+    const card = h('span', { class: 'cover-card' });
+    if (item.ring !== undefined) {
+      b.classList.add('floating');
+      b.style.setProperty('--i', String(item.ring.index));
+    }
+    card.append(h('span', { class: 'cover-title', text: item.title }));
+    b.append(card);
     const url = coverUrl(item.mbid);
     if (url === null) b.classList.add('no-cover');
     else {
@@ -124,7 +164,7 @@ export class CoverLayer {
         b.classList.add('no-cover');
       });
       img.src = url;
-      b.append(img);
+      card.append(img);
     }
     b.dataset.rank = String(rank + 1);
     b.addEventListener('click', () => this.onOpen(item.album, item.owner));
@@ -139,15 +179,27 @@ export class CoverLayer {
       const visible = this.project(item.at, this.pt);
       return { x: this.pt.x, y: this.pt.y, visible };
     });
-    const spots = placeCovers(points, width, height);
+    const ring = this.items[0]?.ring !== undefined;
+    // A ring is round one node: the artist's. Its covers hide together when that node cannot be seen.
+    const centre = points[0];
+    const spots = ring && centre ? (centre.visible ? ringCovers(centre.x, centre.y, this.items.length, width, height) : points.map(() => null)) : placeCovers(points, width, height);
     spots.forEach((s, i) => {
       const b = this.buttons[i] as HTMLButtonElement;
+      const line = this.tethers[i] as SVGLineElement;
       if (s === null) {
         b.hidden = true;
+        line.setAttribute('visibility', 'hidden');
         return;
       }
       b.hidden = false;
       b.style.transform = `translate(${Math.round(s.x)}px, ${Math.round(s.y)}px)`;
+      if (ring && centre) {
+        line.setAttribute('x1', centre.x.toFixed(1));
+        line.setAttribute('y1', centre.y.toFixed(1));
+        line.setAttribute('x2', (s.x + COVER_SIZE / 2).toFixed(1));
+        line.setAttribute('y2', (s.y + COVER_SIZE / 2).toFixed(1));
+        line.setAttribute('visibility', 'visible');
+      }
     });
   }
 }

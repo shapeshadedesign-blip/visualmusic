@@ -36,6 +36,7 @@ void main() {
     else a *= uDim;
   }
   if (float(id) == uHover) { scale = max(scale, 1.7); hot = 1.5; a = max(a, fade * 0.8); }
+  a *= globeFacing(layered(p));
   if (a < 0.004) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
 
   vec4 mv = modelViewMatrix * vec4(layered(p), 1.0);
@@ -90,7 +91,7 @@ void main() {
   float kind = m.g;
   float fade = timeFade(m.r);
   if (m.a > 0.5 && uHideIsland > 0.5) fade = 0.0;
-  if (fade < 0.2 || (rankVisible(id, kind) < 0.5 && texelFetch(uState, tc, 0).r < 0.001)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  if (fade < 0.2 || (rankVisible(id, kind) < 0.5 && texelFetch(uState, tc, 0).r < 0.001) || globeFacing(layered(p)) < 0.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
 
   vec4 mv = modelViewMatrix * vec4(layered(p), 1.0);
   float pxPerUnit = uViewport.y * 0.5 * uProjY / -mv.z;

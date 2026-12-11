@@ -1,4 +1,5 @@
 import { PerspectiveCamera, Plane, Raycaster, Vector2, Vector3 } from 'three';
+import type { ViewRig } from './viewRig';
 
 export interface RigLimits {
   minDistance: number;
@@ -13,7 +14,7 @@ const GROUND = new Plane(new Vector3(0, 0, 1), 0);
  * Camera state for a map viewed mostly from above: a target on the ground plane, a distance, and a
  * limited tilt and yaw. Zoom eases towards its goal and keeps the point under the cursor fixed.
  */
-export class CameraRig {
+export class CameraRig implements ViewRig {
   readonly target = new Vector3();
   distance = 3000;
   tilt = 0.22;

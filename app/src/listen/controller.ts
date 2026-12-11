@@ -124,20 +124,24 @@ class Controller implements ListenController {
     });
     const heading = isArtist ? 'Albums, oldest first' : top.length > 0 ? 'Top albums' : 'Start here';
     const note = isArtist ? null : top.length > 0 ? `The ${TOP_ALBUMS} most notable, one per artist, from this genre and its subgenres.` : 'Early to late, from artists linked to this genre.';
-    const toggle = top.length > 0 ? this.coversToggle() : null;
+    const toggle = isArtist || top.length > 0 ? this.coversToggle() : null;
     slot.replaceChildren(
       h('h4', { text: heading }),
       ...(note === null ? [] : [h('p', { class: 'note', text: note })]),
       ...(toggle === null ? [] : [toggle]),
       h('ol', { class: 'albums', 'aria-label': isArtist ? 'Albums' : `${heading} albums` }, ...rows),
     );
-    if (top.length > 0 && this.coversOn) this.covers.set(this.coverItems(top, node));
+    if (this.coversOn) {
+      if (isArtist) this.covers.set(this.coverItems(ids.map((album) => ({ album, owner: node })), node, true));
+      else if (top.length > 0) this.covers.set(this.coverItems(top, node));
+    }
     this.markActive();
   }
 
-  private coverItems(top: readonly TopAlbum[], genre: number): CoverItem[] {
+  /** The covers for the map: spread over it for a genre's top albums, or floating round the artist in a ring for an artist's own. */
+  private coverItems(top: readonly TopAlbum[], genre: number, ring = false): CoverItem[] {
     const { names, familyColour } = this.deps;
-    return top.map((t) => {
+    return top.map((t, index) => {
       const rec = albumRecord(this.data, t.album);
       return {
         album: t.album,
@@ -147,6 +151,7 @@ class Controller implements ListenController {
         mbid: rec.mbid,
         artistName: t.owner === null ? null : names.name(t.owner),
         colour: t.owner === null ? null : familyColour(t.owner),
+        ...(ring ? { ring: { index, count: top.length } } : {}),
       };
     });
   }

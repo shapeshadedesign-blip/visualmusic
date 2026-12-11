@@ -15,11 +15,14 @@ export interface ControlsState {
   edgeOn: boolean[];
   /** "My library only": the library lens draws everything outside the library almost black. */
   libraryOnly: boolean;
+  /** The map wrapped round a globe, or laid flat. */
+  view: 'globe' | 'flat';
 }
 
 export interface ControlsHandlers {
   onLens(id: string): void;
   onLibraryOnly(on: boolean): void;
+  onView(view: 'globe' | 'flat'): void;
   onQuality(q: Quality): void;
   onBloom(on: boolean): void;
   onMono(on: boolean): void;
@@ -78,6 +81,12 @@ export function createControlsPanel(g: Graph, lenses: LensRegistry, state: Contr
   renderLenses();
   lenses.onChange(renderLenses);
 
+  const viewSec = section(
+    'View',
+    segmented('Map view', [{ id: 'globe', label: 'Globe' }, { id: 'flat', label: 'Flat' }], state.view, (id) => hd.onView(id === 'flat' ? 'flat' : 'globe')),
+    h('p', { class: 'note', text: 'Drag to turn the globe, scroll to zoom. Shift-drag or right-drag to tilt and spin.' }),
+  );
+
   const qualitySec = section(
     'Quality',
     segmented('Render quality', [{ id: 'auto', label: 'Auto' }, { id: 'high', label: 'High' }, { id: 'low', label: 'Low' }], state.quality, (id) => hd.onQuality(id as Quality)),
@@ -100,7 +109,7 @@ export function createControlsPanel(g: Graph, lenses: LensRegistry, state: Contr
   about.addEventListener('click', hd.onAbout);
 
   const collapse = h('button', { type: 'button', class: 'collapse', 'aria-expanded': 'true', 'aria-label': 'Hide controls', text: 'Controls' });
-  const body = h('div', { class: 'panel-body' }, lensSec, account, qualitySec, layers, edgesSec, h('div', { class: 'panel-foot' }, about));
+  const body = h('div', { class: 'panel-body' }, lensSec, account, viewSec, qualitySec, layers, edgesSec, h('div', { class: 'panel-foot' }, about));
   collapse.addEventListener('click', () => {
     const open = collapse.getAttribute('aria-expanded') !== 'true';
     collapse.setAttribute('aria-expanded', String(open));

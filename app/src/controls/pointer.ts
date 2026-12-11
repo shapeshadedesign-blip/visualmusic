@@ -1,5 +1,5 @@
 import { Vector2 } from 'three';
-import type { CameraRig } from './cameraRig';
+import type { ViewRig } from './viewRig';
 
 export interface PointerHandlers {
   /** Pointer moved over the canvas without dragging (css pixels). */
@@ -12,7 +12,7 @@ export interface PointerHandlers {
 const DRAG_THRESHOLD = 4;
 
 /** Drag to pan, wheel or pinch to zoom at the cursor, right-drag or shift-drag to tilt. A shift-click that does not drag is an additive click. */
-export function attachPointerControls(el: HTMLElement, rig: CameraRig, handlers: PointerHandlers): () => void {
+export function attachPointerControls(el: HTMLElement, rig: ViewRig, handlers: PointerHandlers): () => void {
   const pointers = new Map<number, { x: number; y: number }>();
   let mode: 'none' | 'pan' | 'tilt' | 'pinch' = 'none';
   let downX = 0;

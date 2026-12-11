@@ -1106,12 +1106,22 @@ body.theme-mono .ramp-bar {
   margin-right: 6px;
 }
 
-/* Album covers on the map: the top albums of the selected genre, each at its artist */
+/* Album covers on the map: the top albums of the selected genre, each at its artist, or an artist's albums floating round it */
 .covers {
   position: absolute;
   inset: 0;
   overflow: hidden;
   pointer-events: none;
+}
+.cover-tethers {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  stroke: var(--line-strong);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
 }
 .cover {
   position: absolute;
@@ -1120,9 +1130,8 @@ body.theme-mono .ramp-bar {
   width: 44px;
   height: 44px;
   padding: 0;
-  overflow: hidden;
-  background: var(--fill);
-  border: 2px solid var(--frame, var(--line-strong));
+  background: none;
+  border: 0;
   cursor: pointer;
   pointer-events: auto;
   will-change: transform;
@@ -1130,13 +1139,37 @@ body.theme-mono .ramp-bar {
 .cover[hidden] {
   display: none;
 }
-.cover:hover,
-.cover:focus-visible {
+.cover-card {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--fill);
+  border: 2px solid var(--frame, var(--line-strong));
+}
+.cover:hover .cover-card,
+.cover:focus-visible .cover-card {
   outline: 2px solid var(--ink);
   outline-offset: 1px;
+}
+.cover:hover,
+.cover:focus-visible {
   z-index: 1;
 }
+.cover:focus-visible {
+  outline: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cover.floating .cover-card {
+    animation: cover-bob 5s ease-in-out infinite;
+    animation-delay: calc(var(--i, 0) * -0.8s);
+  }
+}
+@keyframes cover-bob {
+  50% { translate: 0 -5px; }
+}
 .cover-thumb {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;

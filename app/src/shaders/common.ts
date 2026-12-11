@@ -19,8 +19,21 @@ uniform float uNodeCount;
 uniform float uGenreCount;
 uniform float uGenreShare;   // level of detail: share of genres drawn, most notable first (nodes are stored in that order)
 uniform float uArtistShare;  // the same for artists
+uniform float uGlobe;        // 1 when nodes lie on a globe, 0 for the flat map
+uniform float uBodyR;        // radius of the globe's dark body
 
 vec3 layered(vec4 p) { return vec3(p.xy, p.z * uZScale); }
+
+// 1 for a point in front of the globe's horizon as seen from the camera, 0 behind the globe, a short fade between.
+// The same formula as facing() in scene/globe.ts, which the labels use.
+float globeFacing(vec3 P) {
+  if (uGlobe < 0.5) return 1.0;
+  float rho = length(P);
+  float cd = length(cameraPosition);
+  float h = uBodyR * uBodyR / (rho * cd);
+  float s = dot(P, cameraPosition) / (rho * cd) - h;
+  return smoothstep(-0.02, 0.12, s / sqrt(max(1.0 - h * h, 0.0025)));
+}
 
 ivec2 texel(int i) { return ivec2(i % uTexW, i / uTexW); }
 
