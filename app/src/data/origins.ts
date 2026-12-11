@@ -8,7 +8,7 @@ export interface Origins {
   lon: number[];
   /** Index into `places`. */
   place: number[];
-  /** 0: place of formation, 1: country of origin. */
+  /** Where the place came from: 0 place of formation (Wikidata), 1 country of origin (Wikidata), 2 city from the Wikipedia infobox, 3 city its earliest artists come from. */
   via: number[];
   places: string[];
 }
@@ -16,6 +16,8 @@ export interface Origins {
 export type OriginsResult = { ok: true; origins: Origins } | { ok: false; reason: string };
 
 const MAX_PLACE_LENGTH = 160;
+/** The highest `via` this reader knows; every value from 0 to here is valid, so files that use only 0 and 1 still load. */
+const MAX_VIA = 3;
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -65,7 +67,7 @@ export function parseOrigins(raw: unknown, bundle: Manifest): OriginsResult {
     if (la < -90 || la > 90 || lo < -180 || lo > 180) return { ok: false, reason: 'origins.json has a coordinate out of range' };
     const p = place[k] as number;
     if (!Number.isInteger(p) || p < 0 || p >= places.length) return { ok: false, reason: 'origins.json names a place that does not exist' };
-    if (via[k] !== 0 && via[k] !== 1) return { ok: false, reason: 'origins.json has a bad source for an origin' };
+    if (!Number.isInteger(via[k]) || (via[k] as number) < 0 || (via[k] as number) > MAX_VIA) return { ok: false, reason: 'origins.json has a bad source for an origin' };
   }
   return { ok: true, origins: { nodes, lat, lon, place, via, places: places as string[] } };
 }

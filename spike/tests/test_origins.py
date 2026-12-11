@@ -133,7 +133,9 @@ class Assemble(unittest.TestCase):
         doc = self.doc()
         self.assertEqual(set(doc), {"format", "formatVersion", "attribution", "bundle", "places", "genres"})
         self.assertEqual((doc["format"], doc["formatVersion"]), ("music-visual-origins", 1))
-        self.assertEqual(doc["attribution"], "Origins from Wikidata (CC0).")
+        self.assertEqual(doc["attribution"], origins.ATTRIBUTION)
+        self.assertIn("Wikidata (CC0)", doc["attribution"])
+        self.assertIn("Wikipedia (CC BY-SA)", doc["attribution"])
         self.assertEqual(doc["bundle"], BUNDLE)
         g = doc["genres"]
         self.assertEqual(set(g), {"nodes", "lat", "lon", "place", "via"})
@@ -158,11 +160,52 @@ class Assemble(unittest.TestCase):
     def test_check_rejects_a_broken_document(self):
         for edit in (lambda g: g["lat"].pop(), lambda g: g["nodes"].reverse(),
                      lambda g: g["nodes"].__setitem__(2, 5), lambda g: g["lat"].__setitem__(0, 91),
-                     lambda g: g["place"].__setitem__(0, 3), lambda g: g["via"].__setitem__(0, 2)):
+                     lambda g: g["place"].__setitem__(0, 3), lambda g: g["via"].__setitem__(0, 4), lambda g: g["via"].__setitem__(0, -1)):
             doc = self.doc()
             edit(doc["genres"])
             with self.assertRaises(ValueError):
                 origins.check(doc)
+
+
+class Merge(unittest.TestCase):
+    def o(self, via, label):
+        return {"via": via, "label": label, "lat": 1.0, "lon": 2.0}
+
+    def test_formation_place_beats_a_wikipedia_city_beats_an_artist_city_beats_the_country(self):
+        country = {"Q1": self.o(1, "United States"), "Q2": self.o(1, "France"), "Q3": self.o(1, "Brazil"),
+                   "Q4": self.o(1, "Chile")}
+        formed = {"Q1": self.o(0, "New Orleans")}
+        wiki = {"Q1": self.o(2, "Wiki city"), "Q2": self.o(2, "Lyon")}
+        artists = {"Q1": self.o(3, "Artist city"), "Q2": self.o(3, "Paris"), "Q3": self.o(3, "Rio")}
+        got = origins.merge(country, formed, wiki, artists)
+        self.assertEqual({g: o["label"] for g, o in got.items()},
+                         {"Q1": "New Orleans", "Q2": "Lyon", "Q3": "Rio", "Q4": "Chile"})
+
+    def test_a_city_never_loses_to_the_country_whatever_the_argument_order(self):
+        for order in ([{"Q1": self.o(1, "Country")}, {"Q1": self.o(3, "City")}],
+                      [{"Q1": self.o(3, "City")}, {"Q1": self.o(1, "Country")}]):
+            self.assertEqual(origins.merge(*order)["Q1"]["label"], "City")
+
+    def test_the_same_kind_from_two_sources_keeps_the_first(self):
+        got = origins.merge({"Q1": self.o(2, "A")}, {"Q1": self.o(2, "B")})
+        self.assertEqual(got["Q1"]["label"], "A")
+
+    def test_every_via_has_a_precision_rank(self):
+        self.assertEqual(set(origins.PRECISION), {0, 1, 2, 3})
+
+
+class CountriesOfOrigin(unittest.TestCase):
+    def test_a_country_stands_for_itself_and_the_country_it_belongs_to(self):
+        rows = [row("Q1", "P495", "Q21", "England", "Point(-1 52)"),
+                row("Q1", "P740", "Q84", "London", "Point(0 51)"),
+                row("Q2", "P495", "Q30", "United States", "Point(-98 39)")]
+        where = {"Q21": {"country": "Q145"}, "Q30": {"country": "Q30"}}
+        self.assertEqual(origins.countries_of_origin(rows, where),
+                         {"Q1": {"Q21", "Q145"}, "Q2": {"Q30"}})
+
+    def test_a_country_that_is_unknown_to_wikidata_stands_for_itself(self):
+        rows = [row("Q1", "P495", "Q999", "Elsewhere", "Point(1 1)")]
+        self.assertEqual(origins.countries_of_origin(rows, {}), {"Q1": {"Q999"}})
 
 
 class BundleFingerprint(unittest.TestCase):

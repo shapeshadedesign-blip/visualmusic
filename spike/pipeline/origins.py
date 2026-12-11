@@ -1,9 +1,13 @@
 """python -m pipeline.origins [--bundle DIR] [--out FILE] [--offline] [--refresh]
 
-Where each genre began: the place of its location of formation (P740) or, failing that, its
-country of origin (P495), with the place's English label and coordinate (P625), from Wikidata.
-Writes origins.json next to the bundle it was built for. Read-only SELECTs, batched by VALUES,
-at most 5 in parallel; responses are cached like the rest of the spike."""
+Where each genre began, as precisely as a source allows, with the place's English label and its
+coordinate. Most precise first:
+  0  the genre's location of formation (P740, Wikidata)
+  2  a city linked from the "Cultural origins" line of its Wikipedia infobox (origin_wiki)
+  3  the city its earliest artists come from (origin_artists)
+  1  its country of origin (P495, Wikidata), at the country's coordinate
+Writes origins.json next to the bundle it was built for. Read-only requests, batched, polite
+concurrency; responses are cached like the rest of the spike."""
 from __future__ import annotations
 
 import argparse
@@ -15,35 +19,24 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import sparql, wikidata
+from . import origin_artists, origin_wiki, places, sparql, wikidata, wikipedia
 from .http import Source
+from .places import parse_point
 
 FORMAT, FORMAT_VERSION = "music-visual-origins", 1
-ATTRIBUTION = "Origins from Wikidata (CC0)."
+ATTRIBUTION = ("Origins from Wikidata (CC0) and English Wikipedia (CC BY-SA); "
+               "cities also from where a genre's earliest artists were born or formed (Wikidata).")
 BATCH = 200
 WORKERS = 5
 # Lower index wins: the place a genre formed in beats the country it comes from.
 PROPS = ("P740", "P495")
+# `via` values; a smaller rank is a more precise source and wins when several name an origin.
+VIA_FORMATION, VIA_COUNTRY, VIA_WIKI_CITY, VIA_ARTIST_CITY = 0, 1, origin_wiki.VIA, origin_artists.VIA
+PRECISION = {VIA_FORMATION: 0, VIA_WIKI_CITY: 1, VIA_ARTIST_CITY: 2, VIA_COUNTRY: 3}
 GENRE_ID = re.compile(r"genre:wd:(Q\d+)$")
-WKT_POINT = re.compile(r"^Point\(\s*(-?[\d.]+(?:[eE][-+]?\d+)?)\s+(-?[\d.]+(?:[eE][-+]?\d+)?)\s*\)$")
 
 SPIKE = Path(__file__).resolve().parents[1]
 DEFAULT_BUNDLE = SPIKE.parent / "app" / "public" / "data"
-
-
-def parse_point(wkt: str) -> tuple[float, float] | None:
-    """Wikidata writes a coordinate as WKT `Point(lon lat)`. Returns (lat, lon), or None when the
-    text is not a point or a value is not finite or outside the globe."""
-    m = WKT_POINT.match(wkt.strip())
-    if not m:
-        return None
-    try:
-        lon, lat = float(m.group(1)), float(m.group(2))
-    except ValueError:
-        return None
-    if not (math.isfinite(lat) and math.isfinite(lon)) or not -90 <= lat <= 90 or not -180 <= lon <= 180:
-        return None
-    return lat, lon
 
 
 def genre_nodes(labels: dict) -> dict[str, int]:
@@ -108,6 +101,30 @@ def choose(rows: list[dict[str, str]]) -> tuple[dict[str, dict], dict[str, int]]
     return chosen, skipped
 
 
+def merge(*sources: dict[str, dict]) -> dict[str, dict]:
+    """One origin per genre across the sources: the most precise `via` (see PRECISION). When two
+    sources of the same kind disagree, the earlier source in the arguments wins."""
+    out: dict[str, dict] = {}
+    for source in sources:
+        for g, o in source.items():
+            if g not in out or PRECISION[o["via"]] < PRECISION[out[g]["via"]]:
+                out[g] = o
+    return out
+
+
+def countries_of_origin(rows: list[dict[str, str]], where: dict[str, dict]) -> dict[str, set[str]]:
+    """Genre QID -> the countries it is said to come from (P495) and the country each of those
+    belongs to (England also stands for the United Kingdom), for refusing a city in another country."""
+    out: dict[str, set[str]] = {}
+    for row in rows:
+        if row.get("prop") != "P495":
+            continue
+        q = wikidata.qid(row["place"])
+        out.setdefault(wikidata.qid(row["g"]), set()).update(
+            {q, (where.get(q) or {}).get("country") or q})
+    return out
+
+
 def assemble(chosen: dict[str, dict], node_of: dict[str, int], bundle: dict) -> dict:
     nodes = sorted(node_of[g] for g in chosen if g in node_of)
     by_node = {node_of[g]: chosen[g] for g in chosen if g in node_of}
@@ -153,7 +170,7 @@ def check(doc: dict) -> None:
         raise ValueError("an origin node is not a genre")
     if not all(-90 <= v <= 90 for v in g["lat"]) or not all(-180 <= v <= 180 for v in g["lon"]):
         raise ValueError("a coordinate is out of range")
-    if not all(0 <= p < len(doc["places"]) for p in g["place"]) or not set(g["via"]) <= {0, 1}:
+    if not all(0 <= p < len(doc["places"]) for p in g["place"]) or not set(g["via"]) <= set(PRECISION):
         raise ValueError("a place index or via is invalid")
 
 
@@ -166,20 +183,40 @@ def main() -> int:
     args = ap.parse_args()
 
     bundle, labels = bundle_fingerprint(args.bundle)
+    manifest = json.loads((args.bundle / "manifest.json").read_text())
     node_of = genre_nodes(labels)
-    src = wikidata.new_source(args.offline, args.refresh)
-    rows = fetch_rows(src, list(node_of))
+    wd = wikidata.new_source(args.offline, args.refresh)
+    wp = wikipedia.new_source(args.offline, args.refresh)
+
+    rows = fetch_rows(wd, list(node_of))
     chosen, skipped = choose(rows)
-    doc = assemble(chosen, node_of, bundle)
+
+    country_qids = sorted({wikidata.qid(r["place"]) for r in rows if r.get("prop") == "P495"})
+    allowed = countries_of_origin(rows, places.places(wd, country_qids))
+
+    titles = places.genre_titles(wd, list(node_of))
+    wiki, wiki_stats = origin_wiki.cities(wd, wp, titles, allowed)
+
+    node_genre = {n: g for g, n in node_of.items()}
+    by_genre = {node_genre[n]: artists for n, artists in
+                origin_artists.genre_artists(args.bundle, manifest, labels).items() if n in node_genre}
+    artists, artist_stats = origin_artists.cities(wd, by_genre, allowed)
+
+    doc = assemble(merge(chosen, wiki, artists), node_of, bundle)
     check(doc)
     out = args.out or args.bundle / "origins.json"
     out.write_bytes(json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode())
 
     via = doc["genres"]["via"]
     print(json.dumps({"wikidataGenres": len(node_of), "rows": len(rows),
-                      "withFormationPlace": via.count(0), "countryOnly": via.count(1),
+                      "withFormationPlace": via.count(VIA_FORMATION),
+                      "withWikipediaCity": via.count(VIA_WIKI_CITY),
+                      "withArtistCity": via.count(VIA_ARTIST_CITY),
+                      "countryOnly": via.count(VIA_COUNTRY),
                       "withNeither": len(node_of) - len(via), "places": len(doc["places"]),
-                      "skippedRows": skipped, "requests": src.stats}, indent=1))
+                      "wikipedia": wiki_stats, "artists": artist_stats,
+                      "skippedRows": skipped,
+                      "requests": {"wikidata": wd.stats, "wikipedia": wp.stats}}, indent=1))
     return 0
 
 

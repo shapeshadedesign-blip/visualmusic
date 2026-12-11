@@ -257,15 +257,19 @@ Tidal id 36.6%, YouTube id 4.7%; with no platform id at all 17.2%.
 ## Genre origins (where a genre began)
 
 `origins.json` gives a place of origin for a subset of the genres, so the app can put a genre at a point on a
-globe. Origins come from Wikidata (CC0): the English label and the coordinate (P625) of the place in P740
-(location of formation) or, when a genre has none, P495 (country of origin). Written by
-`cd spike && uv run python -m pipeline.origins` (read-only SPARQL SELECTs against query.wikidata.org, batched by
-genre id, at most 5 in parallel; responses are cached in `spike/cache/wikidata/`, so a rerun is quick). Rerunning
-`pipeline.webexport` rewrites this whole README, so rerun this step afterwards to restore this section.
+globe. It holds, for each genre, the most precise place any source names, with its English label and coordinate
+(always a Wikidata P625 coordinate; none is estimated). Sources: Wikidata (CC0), the "Cultural origins" line of the
+English Wikipedia infobox (CC BY-SA), and where a genre's earliest artists come from (Wikidata, CC0). Written by
+`cd spike && uv run python -m pipeline.origins` (read-only requests: SPARQL SELECTs against query.wikidata.org
+batched by id, at most 5 in parallel, and the MediaWiki API at en.wikipedia.org, 50 titles to a request, one at a
+time; responses are cached in `spike/cache/`, so a rerun is quick and `--offline` proves it needs no network). The
+Wikipedia part is rate limited for a client without contact details: expect a first run to take several minutes
+of waiting. Rerunning `pipeline.webexport` rewrites this whole README, so rerun this step afterwards to restore
+this section.
 
 | File | Bytes | Gzip bytes |
 |---|---|---|
-| origins.json | 50,579 | 16,370 |
+| origins.json | 55,171 | 19,629 |
 
 ### Which bundle it belongs to
 
@@ -280,17 +284,44 @@ One compact JSON object (`format` "music-visual-origins", `formatVersion` 1, plu
 - `places`: unique English place labels, in order of first use.
 - `genres`: five parallel arrays, one entry per genre that has an origin. `nodes` are bundle node indices
   (ascending, unique, all below the genre count); `lat` and `lon` are degrees rounded to 3 decimals; `place` is an
-  index into `places`; `via` is 0 for location of formation (P740) or 1 for country of origin (P495).
+  index into `places`; `via` says which source named the place:
+  - 0: location of formation (Wikidata P740) of the genre.
+  - 1: country of origin (Wikidata P495), at the country's coordinate. A few of these name a city (Wikidata
+    holds a city in P495).
+  - 2: a city linked from the infobox "Cultural origins" line of the genre's English Wikipedia article.
+  - 3: the city its earliest artists come from (Wikidata place of formation or birth of the artists in this
+    bundle).
+
+  Values 0 and 1 are the original ones; a reader that knows only those must refuse 2 and 3 (the app accepts 0 to 3).
+  `via` is not a ranking: when several sources name a place the most precise wins, in the order 0, 2, 3, 1.
 
 ### Rules and limits
 
 - A genre is included only when its Wikidata id is the stable id (`genre:wd:Q...`) and the place has an English
   label and a valid coordinate (latitude -90 to 90, longitude -180 to 180, finite). Other places are skipped and
   the run prints how many rows were skipped and why.
-- P740 beats P495. With several places for the same property, the one with the lowest Wikidata item number wins,
-  so a rerun gives the same answer.
-- Coverage in this build: 2,217 of 6,649 genres. Only 8 of them have a location of formation; the other 2,209 have
-  a country of origin only, so many genres share one point (for example the centre used for "United States").
-  The remaining 4,432 genres have no origin: Wikidata holds neither property for them, or no usable coordinate.
+- Order of precedence: P740 (0), then the Wikipedia infobox city (2), then the artists' city (3), then P495 (1).
+  With several places for the same property, the one with the lowest Wikidata item number wins, so a rerun gives
+  the same answer.
+- Infobox city (2): only places that are linked in the line count (a link names exactly one item; free text such
+  as "Detroit" could be many places). A linked place is a city when its Wikidata type is a human settlement or
+  municipality, so regions, states and countries never qualify. The first linked city wins, unless another linked
+  city lies more than 100 km from it (a scene in several cities: no city is chosen), or the city is in a country
+  other than the genre's country of origin (P495, when known).
+- Artists' city (3): the genre's artists in this bundle (artist_genre edges) with a career-start year and a city
+  place in Wikidata vote, the 8 earliest by year. Places within 40 km count as one city, named for the place with
+  most votes, then the largest population. The city needs at least 3 votes, at least half of the votes and strictly
+  more than any other city, and must be in the genre's country of origin when that is known. This keeps a global
+  city such as London from taking a genre whose early artists are spread over many places. Older, wide genres
+  (jazz, blues, house, techno) never reach agreement this way and keep their other source.
+- Coverage in this build: 2,301 of 6,649 genres (6,539 have a Wikidata id). 8 have a location of formation, 200 an
+  infobox city, 64 an artists' city and 2,029 a country only, so 272 genres sit at a city. The remaining 4,238
+  genres with a Wikidata id (and the 110 without one) have no origin. Before the city sources: 2,217 genres, 8 at a
+  place and the rest at a country.
+- Known doubtful results: a few places are small or odd for a genre (for example drill at "Parkway Gardens
+  Apartment Homes" in Chicago, which Wikipedia names); the artists' rule disagreed with Wikipedia for 3 of the 31
+  genres where both exist (trap, old-school hip-hop, freestyle), where Wikipedia won. Genres whose line names only
+  a country, a region ("Deep South") or a district that is not a city (bossa nova: "South Zone" of Rio de Janeiro)
+  stay at their country.
 
 <!-- origins:end -->

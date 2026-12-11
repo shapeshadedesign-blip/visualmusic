@@ -21,6 +21,14 @@ describe('parseOrigins', () => {
     if (r.ok) expect(r.origins.nodes).toEqual([0, 2]);
   });
 
+  it('accepts every source from place of formation to the city its artists come from', () => {
+    const f = file();
+    (f.genres as { via: number[] }).via = [2, 3];
+    const r = parseOrigins(f, bundle);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.origins.via).toEqual([2, 3]);
+  });
+
   it.each<[string, (f: Record<string, unknown>) => void]>([
     ['another format', (f) => (f.format = 'x')],
     ['another version', (f) => (f.formatVersion = 2)],
@@ -34,7 +42,9 @@ describe('parseOrigins', () => {
     ['a longitude out of range', (f) => ((f.genres as { lon: number[] }).lon = [0, 181])],
     ['not a number', (f) => ((f.genres as { lat: unknown[] }).lat = ['1', 2])],
     ['a place that does not exist', (f) => ((f.genres as { place: number[] }).place = [0, 2])],
-    ['a bad source', (f) => ((f.genres as { via: number[] }).via = [0, 2])],
+    ['a source this reader does not know', (f) => ((f.genres as { via: number[] }).via = [0, 4])],
+    ['a negative source', (f) => ((f.genres as { via: number[] }).via = [-1, 1])],
+    ['a source that is not a whole number', (f) => ((f.genres as { via: number[] }).via = [0, 1.5])],
     ['a place name that is not text', (f) => (f.places = [1, 2])],
     ['a very long place name', (f) => (f.places = ['x'.repeat(500), 'y'])],
   ])('refuses %s', (_name, change) => {
