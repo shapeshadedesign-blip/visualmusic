@@ -83,7 +83,7 @@ function spotifyLink(url: string | null, label: string): Outcome['link'] {
  */
 export function createPlaylistBuilder(deps: BuilderDeps): PlaylistBuilder {
   const view: View = { stage: 'options', message: null, rows: [], note: null, progress: '', found: null, name: '', isPublic: false, uncertain: false, retryOk: false };
-  const opts = { albums: 30, perAlbum: 2, newShare: 0.5 };
+  const opts = { albums: 10, perAlbum: 2, newShare: 0.5 };
   let selection: readonly number[] = [];
   let abort: AbortController | null = null;
   let waiting = false;
@@ -146,7 +146,7 @@ export function createPlaylistBuilder(deps: BuilderDeps): PlaylistBuilder {
           select('pl-albums', 'Albums', ALBUM_CHOICES.map((n) => [String(n), n]), opts.albums, (v) => (opts.albums = v), true),
           select('pl-tracks', 'Tracks per album', TRACK_CHOICES.map((n) => [String(n), n]), opts.perAlbum, (v) => (opts.perAlbum = v)),
           ...(deps.library() ? [select('pl-mix', 'Mix', MIX_CHOICES, opts.newShare, (v) => (opts.newShare = v))] : []),
-          h('p', { class: 'note', text: 'Picks albums from the selected genres, their subgenres and the artists linked to them. Nothing is sent to Spotify until you ask for tracks.' }),
+          h('p', { class: 'note', text: 'Picks the most notable albums from the selected genres, their subgenres and the artists linked to them. Nothing is sent to Spotify until you ask for tracks.' }),
           button('Choose albums', () => void plan(), true),
         ];
       case 'plan':

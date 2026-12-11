@@ -3,7 +3,7 @@ import { buildGraph } from '../../data/graph';
 import { EdgeType, type NodeColumns, type RawBundle } from '../../data/types';
 import { decodeAlbums } from '../../listen/albumData';
 import { TEST_MANIFEST } from '../../testing/fixtures';
-import { MAX_LIMIT, MAX_SEEDS, planPlaylist } from './planner';
+import { DEFAULT_LIMIT, MAX_LIMIT, MAX_SEEDS, planPlaylist } from './planner';
 
 /**
  * Genres: 0 rock, 1 punk (child of rock), 2 pop punk (child of punk), 3 jazz, 4 polka (no artists).
@@ -99,13 +99,13 @@ describe('planPlaylist', () => {
     expect(r.items.some((i) => i.via === 8)).toBe(false);
   });
 
-  it('puts selected artists first, then influence, then start-here, then genre artists', () => {
+  it('puts selected artists first, then influence, then what the genres bring', () => {
     const r = planPlaylist(g, a, [5, 1], { limit: 100, perArtist: 1 });
     const reasons = r.items.map((i) => i.reason);
     expect(reasons.indexOf('selected')).toBe(0);
     expect(reasons.indexOf('selected')).toBeLessThan(reasons.indexOf('influence'));
     expect(reasons.indexOf('influence')).toBeLessThan(reasons.indexOf('start-here'));
-    expect(reasons.indexOf('start-here')).toBeLessThan(reasons.indexOf('genre'));
+    expect(reasons.indexOf('influence')).toBeLessThan(reasons.indexOf('genre'));
     // Artist 5's own first album, then artist 6 by influence (also in punk), then punk's start-here album.
     expect(r.items.slice(0, 3).map((i) => [i.album, i.reason])).toEqual([[0, 'selected'], [3, 'influence'], [6, 'start-here']]);
   });
@@ -119,9 +119,21 @@ describe('planPlaylist', () => {
     expect(genre.indexOf(7)).toBeLessThan(genre.indexOf(5));
   });
 
-  it('breaks ties by distance and then by notability (lower node index first)', () => {
+  it('ranks what a genre brings by notability (lower node index first), however deep in the subgenres it sits', () => {
     const r = planPlaylist(g, a, [0], { limit: 100, perArtist: 1 });
-    expect(r.items.filter((i) => i.reason === 'genre').map((i) => i.via)).toEqual([5, 9, 6, 7]);
+    // E (node 9) is in rock itself, but B (6) and C (7), further down, are more notable.
+    expect(r.items.filter((i) => i.reason === 'genre').map((i) => i.via)).toEqual([5, 6, 7, 9]);
+  });
+
+  it('mixes start-here albums in with the genre artists by notability, rather than listing them first', () => {
+    const r = planPlaylist(g, a, [0], { limit: 100, perArtist: 1 });
+    // Punk's start-here album (6) is by B (node 6): it sits after A's album (A is more notable) and just before B's own, not at the front.
+    expect(r.items.map((i) => i.album).slice(0, 3)).toEqual([0, 6, 3]);
+    expect(r.items.find((i) => i.album === 6)?.reason).toBe('start-here');
+  });
+
+  it('plans ten albums unless asked for another number', () => {
+    expect(DEFAULT_LIMIT).toBe(10);
   });
 
   it('deals albums out in rounds and caps what one artist adds', () => {

@@ -12,7 +12,7 @@ export type PlanReason =
   | 'selected'
   /** By an artist linked to a selected artist by an influence edge. */
   | 'influence'
-  /** A curated "start here" album of a selected genre or one of its descendants. */
+  /** A curated "start here" album of a selected genre or one of its descendants. Ranked with `genre`, by notability. */
   | 'start-here'
   /** By an artist who belongs to a selected genre or one of its descendants. */
   | 'genre';
@@ -28,7 +28,7 @@ export interface PlanItem {
 }
 
 export interface PlanOptions {
-  /** Most albums in the plan. Default 30, at most MAX_LIMIT. */
+  /** Most albums in the plan. Default 10, at most MAX_LIMIT. */
   limit?: number;
   /** Albums taken from any one artist. Default 2. */
   perArtist?: number;
@@ -59,7 +59,7 @@ export interface PlanResult {
   truncated: boolean;
 }
 
-export const DEFAULT_LIMIT = 30;
+export const DEFAULT_LIMIT = 10;
 export const MAX_LIMIT = 500;
 /** The planner reads as many selected nodes as a selection can hold. */
 export const MAX_SEEDS = MAX_SELECTION;
@@ -77,10 +77,17 @@ interface Source {
   shared: number;
   /** Hops down from the nearest selected genre; 0 for a selected genre itself. */
   distance: number;
+  /**
+   * How notable the source is, lower first: an artist's node number (nodes are stored most notable first), or for a
+   * genre the most notable artist of its albums. The album data has no popularity of its own, and Spotify no longer
+   * gives it for albums or tracks, so this is the stand-in for "most popular".
+   */
+  notability: number;
   albums: number[];
 }
 
-const RANK: Record<PlanReason, number> = { selected: 0, influence: 1, 'start-here': 2, genre: 3 };
+/** Start-here albums and genre artists share a tier: what matters there is how notable they are, not how they were found. */
+const RANK: Record<PlanReason, number> = { selected: 0, influence: 1, 'start-here': 2, genre: 2 };
 
 function clampInt(v: number | undefined, fallback: number, min: number, max: number): number {
   if (v === undefined || !Number.isFinite(v)) return fallback;
@@ -134,6 +141,8 @@ function genrePool(g: PlannerGraph, seed: number, depth: number): Map<number, nu
 function better(a: Source, b: Source): boolean {
   if (RANK[a.reason] !== RANK[b.reason]) return RANK[a.reason] < RANK[b.reason];
   if (a.shared !== b.shared) return a.shared > b.shared;
+  // Among what a genre brings, the most notable first, wherever in its subgenres it sits; distance only breaks a tie.
+  if (RANK[a.reason] === RANK.genre && a.notability !== b.notability) return a.notability < b.notability;
   if (a.distance !== b.distance) return a.distance < b.distance;
   return a.node < b.node;
 }
@@ -145,7 +154,8 @@ function better(a: Source, b: Source): boolean {
  * Selected genres are widened to their subgenres. Candidates come from, strongest first: the selected artists
  * themselves, artists linked to them by influence, curated start-here albums of the genres, and artists who belong
  * to the genres. Within a reason, a candidate reached from more selected nodes ranks higher (where the selection
- * overlaps), then a nearer genre, then notability (nodes are stored most notable first). Albums are dealt out in
+ * overlaps), then, for what a genre brings (its artists and its start-here albums), notability (nodes are stored most
+ * notable first, so this is the closest thing to "most popular" the data has), then a nearer genre. Albums are dealt out in
  * rounds, each source's first album before any source's second, so one prolific artist cannot fill the plan, and an
  * album is listed once however it was found. With a library, the plan is then mixed to the requested share of
  * albums by artists the user does not already have.
@@ -212,7 +222,7 @@ export function planPlaylist(g: PlannerGraph, albums: AlbumData, selection: read
       if (reason !== 'selected') withoutAlbums++;
       return;
     }
-    sources.push({ kind: 'artist', node, reason, shared, distance, albums: list.slice(0, perArtist) });
+    sources.push({ kind: 'artist', node, reason, shared, distance, notability: node, albums: list.slice(0, perArtist) });
   };
 
   for (const seed of seeds) if (g.nodes.kind[seed] === KIND_ARTIST) addArtist(seed, 'selected', 1, 0);
@@ -224,7 +234,10 @@ export function planPlaylist(g: PlannerGraph, albums: AlbumData, selection: read
   for (const [artist, r] of artistReach) if (!influenced.has(artist)) addArtist(artist, 'genre', r.shared, r.distance);
   for (const [genre, r] of genreReach) {
     const list = albumsOfGenre(albums, genre).filter(usable);
-    if (list.length > 0) sources.push({ kind: 'genre', node: genre, reason: 'start-here', shared: r.shared, distance: r.distance, albums: list.slice(0, PER_GENRE) });
+    if (list.length === 0) continue;
+    const picked = list.slice(0, PER_GENRE);
+    const owners = picked.flatMap((album) => ownerNodes(albums, album));
+    sources.push({ kind: 'genre', node: genre, reason: 'start-here', shared: r.shared, distance: r.distance, notability: owners.length > 0 ? Math.min(...owners) : Infinity, albums: picked });
   }
   sources.sort((a, b) => (better(a, b) ? -1 : better(b, a) ? 1 : 0));
 
