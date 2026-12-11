@@ -1,4 +1,5 @@
 import { Vector2 } from 'three';
+import { twoFingerStep } from './gesture';
 import type { ViewRig } from './viewRig';
 
 export interface PointerHandlers {
@@ -11,7 +12,7 @@ export interface PointerHandlers {
 
 const DRAG_THRESHOLD = 4;
 
-/** Drag to pan, wheel or pinch to zoom at the cursor, right-drag or shift-drag to tilt. A shift-click that does not drag is an additive click. */
+/** Drag to pan, wheel or pinch to zoom at the cursor, right-drag, middle-drag or shift-drag to tilt and spin; with two fingers, twist to spin and drag up or down together to tilt. A shift-click that does not drag is an additive click. */
 export function attachPointerControls(el: HTMLElement, rig: Pick<ViewRig, 'pan' | 'zoomAt' | 'rotate'>, handlers: PointerHandlers): () => void {
   const pointers = new Map<number, { x: number; y: number }>();
   let mode: 'none' | 'pan' | 'tilt' | 'pinch' = 'none';
@@ -19,8 +20,6 @@ export function attachPointerControls(el: HTMLElement, rig: Pick<ViewRig, 'pan' 
   let downY = 0;
   let moved = false;
   let additive = false;
-  let pinchDist = 0;
-  let pinchMid = { x: 0, y: 0 };
   // The canvas fills the window; measuring it on every pointer move would force a layout after each label update.
   let box = el.getBoundingClientRect();
   const measure = new ResizeObserver(() => (box = el.getBoundingClientRect()));
@@ -41,12 +40,9 @@ export function attachPointerControls(el: HTMLElement, rig: Pick<ViewRig, 'pan' 
       downY = e.clientY;
       moved = false;
       additive = e.button === 0 && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey;
-      mode = e.button === 2 || e.shiftKey || e.altKey || e.ctrlKey ? 'tilt' : 'pan';
+      mode = e.button === 2 || e.button === 1 || e.shiftKey || e.altKey || e.ctrlKey ? 'tilt' : 'pan';
     } else if (pointers.size === 2) {
       mode = 'pinch';
-      const [a, b] = [...pointers.values()] as [{ x: number; y: number }, { x: number; y: number }];
-      pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
-      pinchMid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       moved = true;
     }
   };
@@ -58,14 +54,14 @@ export function attachPointerControls(el: HTMLElement, rig: Pick<ViewRig, 'pan' 
       return;
     }
     if (mode === 'pinch' && pointers.size === 2) {
+      // Two fingers: pinch zooms at the middle, twisting turns, and dragging both up or down tilts. One finger pans.
+      const before = [...pointers.values()].map((p) => ({ x: p.x, y: p.y })) as [{ x: number; y: number }, { x: number; y: number }];
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      const [a, b] = [...pointers.values()] as [{ x: number; y: number }, { x: number; y: number }];
-      const dist = Math.hypot(a.x - b.x, a.y - b.y);
-      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      rig.pan(ndc(pinchMid.x, pinchMid.y, 0), ndc(mid.x, mid.y, 1));
-      if (pinchDist > 0) rig.zoomAt(dist / pinchDist, (scratch[1] as Vector2).x, (scratch[1] as Vector2).y);
-      pinchDist = dist;
-      pinchMid = mid;
+      const after = [...pointers.values()] as [{ x: number; y: number }, { x: number; y: number }];
+      const step = twoFingerStep(before, after);
+      const mid = ndc((after[0].x + after[1].x) / 2, (after[0].y + after[1].y) / 2);
+      if (step.zoom !== 1) rig.zoomAt(step.zoom, mid.x, mid.y);
+      if (step.dTilt !== 0 || step.dYaw !== 0) rig.rotate(step.dTilt, step.dYaw);
       return;
     }
     const dx = e.clientX - prev.x;

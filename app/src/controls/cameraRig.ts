@@ -57,6 +57,8 @@ export class CameraRig implements ViewRig {
     const a = this.panA;
     const b = this.panB;
     if (!this.groundAt(fromNdc.x, fromNdc.y, a) || !this.groundAt(toNdc.x, toNdc.y, b)) return;
+    // Near the horizon the ground under the pointer is very far away: a drag there would throw the map about.
+    if (a.distanceTo(this.target) > this.distance * 8 || b.distanceTo(this.target) > this.distance * 8) return;
     this.target.add(a.sub(b));
     this.fly = null;
     this.apply();
@@ -120,7 +122,9 @@ export class CameraRig implements ViewRig {
     const st = Math.sin(this.tilt);
     const sy = Math.sin(this.yaw);
     const cy = Math.cos(this.yaw);
-    this.camera.up.set(-sy, cy, 0);
+    // Up the screen is up the map, leaning towards the viewer as the camera tilts (so any tilt is a valid view).
+    const ct = Math.cos(this.tilt);
+    this.camera.up.set(-sy * ct, cy * ct, st);
     this.camera.position.set(
       this.target.x + this.distance * st * sy,
       this.target.y - this.distance * st * cy,

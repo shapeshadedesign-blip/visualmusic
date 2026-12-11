@@ -179,7 +179,7 @@ export class MapScene {
     s.uBodyR.value = this.layout.bodyRadius;
     this.scene.add(this.body, ...createBaseEdges(s, graph), nodes, this.selEdges.mesh);
 
-    this.flatRig = new CameraRig(this.camera, { minDistance: 90, maxDistance: 9000, maxTilt: 1.05, maxYaw: 0.9 });
+    this.flatRig = new CameraRig(this.camera, { minDistance: 90, maxDistance: 9000, maxTilt: 1.5, maxYaw: Infinity });
     this.globeRig = new GlobeRig(this.camera, this.layout.radius, { minDistance: 90, maxDistance: 4000, maxTilt: 1.35 }, 2000);
     this.current = this.flatRig;
     const changed = (): void => {
